@@ -1,0 +1,45 @@
+[package]
+name = "apk-relayer"
+version = "0.1.0"
+description = "Relays BEEFY BLS justifications from a Polkadot node as APK proofs"
+authors = ["K Gunjan <gunjan.cn@gmail.com>"]
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "apk-relayer"
+path = "src/main.rs"
+
+[dependencies]
+thiserror = "2"
+
+# The node's own checkout (PR #11149 at a2a2e8216, a sibling of this repository), so keys,
+# signatures and SCALE types are exactly the node's. Cargo.lock was seeded from the node's
+# lockfile to keep w3f-bls & co. on the same versions.
+sp-core = { path = "../../polkadot-sdk/substrate/primitives/core", features = ["bls-experimental", "full_crypto", "std"] }
+
+# BLS (src/bls.rs only): w3f-bls is what sp_core::bls381 wraps, on arkworks 0.4.
+w3f-bls = "=0.1.9"
+ark-bls12-381-04 = { package = "ark-bls12-381", version = "0.4" }
+ark-ec-04 = { package = "ark-ec", version = "0.4" }
+ark-serialize-04 = { package = "ark-serialize", version = "0.4" }
+sha2 = "0.10"
+
+# APK proofs (src/apk.rs only): `Apk381` = BLS12-381 keys, proofs over BW6-767, on arkworks 0.6.
+# `test-utils` provides `InsecureSetup`, the only setup apk-proofs has (insecure, PoC only).
+apk-proofs = { git = "https://github.com/k-gunjan/apk-proofs", rev = "3af2ee7f980a26df1073e0d8d157f45e5bb2491f", features = ["std", "parallel", "test-utils"] }
+# Must use the exact same source string as apk-proofs' own (unpinned) dependency, or cargo builds
+# two copies and the PCS types don't match. Adding `rev` here would do exactly that, so Cargo.lock
+# is the pin (c4fd4959). Don't `cargo update -p w3f-pcs` without also moving apk-proofs.
+w3f-pcs = { git = "https://github.com/w3f/fflonk" }
+ark-bls12-381 = "0.6"
+ark-ec = "0.6"
+ark-serialize = "0.6"
+rand = "0.8"
+rand_chacha = "0.3"
+
+[dev-dependencies]
+ark-ff-04 = { package = "ark-ff", version = "0.4" }
+codec = { package = "parity-scale-codec", version = "3.7", features = ["derive"] }
+sp-consensus-beefy = { path = "../../polkadot-sdk/substrate/primitives/consensus/beefy", features = ["bls-experimental", "std"] }
