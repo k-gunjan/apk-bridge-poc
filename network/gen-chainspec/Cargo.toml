@@ -1,0 +1,21 @@
+[package]
+name = "gen-chainspec"
+version = "0.1.0"
+description = "Builds a westend-local chain spec with N dev validators (Alice..Ferdie) and ecdsa_bls381 BEEFY keys"
+authors = ["K Gunjan <gunjan.cn@gmail.com>"]
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# A standalone tool for network/start-network.sh, not part of the relayer: its own lockfile and
+# target directory. Cargo.lock was seeded from the node's lockfile so w3f-bls & co. are the versions
+# the node uses.
+[workspace]
+
+[dependencies]
+anyhow = "1.0.81"
+clap = { version = "4.5.13", features = ["derive", "env"] }
+serde_json = "1.0.132"
+# The node's own checkout (PR #11149 at a2a2e8216, a sibling of this repository), so the keys put in
+# genesis are derived by exactly the code the node uses.
+sp-core = { path = "../../../polkadot-sdk/substrate/primitives/core", features = ["bls-experimental", "full_crypto", "std"] }
