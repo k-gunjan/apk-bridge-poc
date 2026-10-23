@@ -14,6 +14,11 @@
 
 pub mod apk;
 pub mod bls;
+pub mod node;
+pub mod relay;
+pub mod sink;
+pub mod store;
+pub mod supervisor;
 
 /// Compressed BLS12-381 G1 point: a pk_G1, an apk_G1 or a signature.
 pub const G1_LEN: usize = 48;

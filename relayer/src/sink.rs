@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Where the relayer sends what it proves: the [`Sink`] trait, the JSON-RPC wire types it shares
+//! with the light client, and [`RpcSink`], the JSON-RPC client for it.
+//!
+//! The sink is shaped like an on-chain verifier: it is given the verifier key once
+//! ([`Sink::set_verifier_key`]), the validator set's keyset commitment once per set
+//! ([`Sink::set_keyset_commitment`]), and then one [`RelayPayload`] per justification
+//! ([`Sink::submit`]). Each call answers with an [`Outcome`]: the light client
+//! verifies on the spot and answers [`Outcome::Verified`] or [`Outcome::Rejected`]; a contract sink
+//! would answer [`Outcome::Accepted`] once its transaction is in the pool, the verdict coming later.
+//!
+//! Wire format (JSON-RPC over WebSocket; all bytes are `0x` hex strings):
+//! - `apk_setVerifierKey(["0x…"])` → `{"outcome": "verified" | "accepted"}` or
+//!   `{"outcome": "rejected", "reason": "…"}`;
+//! - `apk_setKeysetCommitment(["0x…"])` → the same;
+//! - `apk_submit([{"block", "commitment", "publicInput", "proof", "apkG2", "asigG1"}])` → the same;
+//! - `apk_status([])` → `{"keysetSize": n | null, "lastBlock": n | null}`.
+//!
+//! # Trusted set-up of the verifier (proof of concept only)
+//!
+//! Here the relayer sets the verifier key and every keyset commitment on its own word, and the
+//! sink trusts it. In production:
+//! - the verifier key and the initial keyset commitment are set once by an on-chain referendum
+//!   (governance), not by a relayer;
+//! - every later keyset commitment is accepted only with an APK proof, like a BEEFY justification,
+//!   showing that the current validator set approved the next one.
+
+use std::future::Future;
+
+use serde::{Deserialize, Serialize};
+use subxt_rpcs::{RpcClient, client::rpc_params};
+
+/// How long [`RpcSink::connect`] waits for the connection.
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// JSON-RPC method: set the verifier key (`(g1, g2, τ·g2)` on BW6-767). Params: `["0x…"]`, the key
+/// (arkworks compressed) as one hex string. Result: [`Outcome`]. Trusted in this PoC, see the
+/// [module docs](self).
+pub const SET_VERIFIER_KEY: &str = "apk_setVerifierKey";
+/// JSON-RPC method: set the keyset commitment of the active validator set. Trusted in this PoC,
+/// see the [module docs](self).
+/// Params: `["0x…"]`, the commitment (arkworks compressed) as one hex string. Result: [`Outcome`].
+pub const SET_KEYSET_COMMITMENT: &str = "apk_setKeysetCommitment";
+/// JSON-RPC method: submit one justification. Params: `[RelayPayload]`. Result: [`Outcome`].
+pub const SUBMIT: &str = "apk_submit";
+/// JSON-RPC method: what the sink holds. Params: `[]`. Result: [`Status`].
+pub const STATUS: &str = "apk_status";
+
+/// Everything the verifier needs for one justification, as sent over the wire (bytes as `0x` hex).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelayPayload {
+	/// The block the commitment finalizes (also inside `commitment`; sent for logs).
+	pub block: u32,
+	/// The 48-byte SCALE commitment the validators signed.
+	#[serde(with = "hex_bytes")]
+	pub commitment: Vec<u8>,
+	/// The APK proof's public input: apk_G1 and the signer bitmask (arkworks compressed).
+	#[serde(with = "hex_bytes")]
+	pub public_input: Vec<u8>,
+	/// The APK proof (arkworks compressed).
+	#[serde(with = "hex_bytes")]
+	pub proof: Vec<u8>,
+	/// Σ pk_G2 of the signers, compressed (96 bytes).
+	#[serde(with = "hex_bytes")]
+	pub apk_g2: Vec<u8>,
+	/// Σσ of the signers, compressed (48 bytes).
+	#[serde(with = "hex_bytes")]
+	pub asig_g1: Vec<u8>,
+}
+
+/// A sink's answer to a call.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum Outcome {
+	/// Taken, verdict pending (a transaction in the pool).
+	Accepted,
+	/// Verified and recorded.
+	Verified,
+	/// Refused.
+	Rejected {
+		/// Why.
+		reason: String,
+	},
+}
+
+/// What a sink holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+	/// The size of the validator set whose keyset commitment it has, if any.
+	pub keyset_size: Option<usize>,
+	/// The last block it verified, if any.
+	pub last_block: Option<u32>,
+}
+
+/// Errors talking to a sink. A [`Outcome::Rejected`] is an answer, not an error.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+	/// Connecting failed.
+	#[error("cannot connect to the sink at {url}: {reason}")]
+	Connect { url: String, reason: String },
+	/// A call failed: the connection is gone, or the sink answered off-protocol (an answer that
+	/// is not the expected JSON).
+	#[error("sink {method}: {source}")]
+	Rpc { method: &'static str, source: subxt_rpcs::Error },
+}
+
+/// Where proofs go. The relay is generic over it; a contract sink is another implementation.
+pub trait Sink {
+	/// Installs the verifier key the proofs are checked with.
+	///
+	/// PoC: set on the relayer's word. In production it is set once by an on-chain referendum.
+	fn set_verifier_key(
+		&mut self,
+		key: &[u8],
+	) -> impl Future<Output = Result<Outcome, Error>> + Send;
+
+	/// Installs the keyset commitment of the validator set that signs from now on.
+	///
+	/// PoC: set on the relayer's word. In production the initial one is set by an on-chain
+	/// referendum, and each later one is accepted only with an APK proof (like a BEEFY
+	/// justification) that the current validator set approved the next.
+	fn set_keyset_commitment(
+		&mut self,
+		commitment: &[u8],
+	) -> impl Future<Output = Result<Outcome, Error>> + Send;
+
+	/// Submits one justification.
+	fn submit(
+		&mut self,
+		payload: &RelayPayload,
+	) -> impl Future<Output = Result<Outcome, Error>> + Send;
+}
+
+/// A sink reached over JSON-RPC (WebSocket): the light client.
+///
+/// The connection deliberately does **not** reconnect. The light client keeps the keyset
+/// commitment in memory, so if it restarts it has none; a silently reconnected relayer would go on
+/// submitting proofs it rejects. Without reconnecting, a lost connection fails the next call, the
+/// relayer stops, and its restart installs the keyset again with the first justification. A sink
+/// whose host vanishes without closing the connection is noticed when a call times out (the
+/// jsonrpsee default, 60 s).
+#[derive(Clone)]
+pub struct RpcSink {
+	rpc: RpcClient,
+}
+
+impl RpcSink {
+	/// Connects to `url` (`ws://` or `wss://`), giving up after 10 s.
+	pub async fn connect(url: &str) -> Result<Self, Error> {
+		let connect_error = |reason: String| Error::Connect { url: url.to_string(), reason };
+		let rpc = tokio::time::timeout(CONNECT_TIMEOUT, RpcClient::from_insecure_url(url))
+			.await
+			.map_err(|_| connect_error(format!("no connection within {CONNECT_TIMEOUT:?}")))?
+			.map_err(|e| connect_error(e.to_string()))?;
+		Ok(Self { rpc })
+	}
+
+	/// A sink over any `RpcClient` (tests use a mock).
+	#[inline]
+	pub fn from_rpc_client(rpc: RpcClient) -> Self {
+		Self { rpc }
+	}
+
+	/// What the sink holds.
+	pub async fn status(&self) -> Result<Status, Error> {
+		self.rpc
+			.request(STATUS, rpc_params![])
+			.await
+			.map_err(|source| Error::Rpc { method: STATUS, source })
+	}
+}
+
+impl Sink for RpcSink {
+	async fn set_verifier_key(&mut self, key: &[u8]) -> Result<Outcome, Error> {
+		// Trusted in this PoC; see the module docs for how production sets it.
+		let hex = format!("0x{}", hex::encode(key));
+		self.rpc
+			.request(SET_VERIFIER_KEY, rpc_params![hex])
+			.await
+			.map_err(|source| Error::Rpc { method: SET_VERIFIER_KEY, source })
+	}
+
+	async fn set_keyset_commitment(&mut self, commitment: &[u8]) -> Result<Outcome, Error> {
+		// Trusted in this PoC; see the module docs for how production sets it.
+		let hex = format!("0x{}", hex::encode(commitment));
+		self.rpc
+			.request(SET_KEYSET_COMMITMENT, rpc_params![hex])
+			.await
+			.map_err(|source| Error::Rpc { method: SET_KEYSET_COMMITMENT, source })
+	}
+
+	async fn submit(&mut self, payload: &RelayPayload) -> Result<Outcome, Error> {
+		self.rpc
+			.request(SUBMIT, rpc_params![payload])
+			.await
+			.map_err(|source| Error::Rpc { method: SUBMIT, source })
+	}
+}
+
+/// `Vec<u8>` as a `0x` hex string.
+pub mod hex_bytes {
+	use serde::{Deserialize, Deserializer, Serializer, de::Error as _};
+
+	/// Serializes as `0x…`.
+	pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+		s.serialize_str(&format!("0x{}", hex::encode(bytes)))
+	}
+
+	/// Accepts `0x…` or bare hex.
+	pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+		let s = String::deserialize(d)?;
+		hex::decode(s.strip_prefix("0x").unwrap_or(&s)).map_err(D::Error::custom)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use subxt_rpcs::client::{MockRpcClient, mock_rpc_client::Json};
+
+	use super::*;
+
+	fn payload() -> RelayPayload {
+		RelayPayload {
+			block: 7,
+			commitment: vec![1; 48],
+			public_input: vec![2; 72],
+			proof: vec![3; 773],
+			apk_g2: vec![4; 96],
+			asig_g1: vec![5; 48],
+		}
+	}
+
+	#[test]
+	fn wire_format() {
+		let json = serde_json::to_value(payload()).unwrap();
+		assert_eq!(json["block"], 7);
+		assert_eq!(json["apkG2"], format!("0x{}", "04".repeat(96)));
+		assert_eq!(serde_json::from_value::<RelayPayload>(json).unwrap(), payload());
+		assert_eq!(
+			serde_json::to_value(Outcome::Rejected { reason: "x".into() }).unwrap(),
+			serde_json::json!({ "outcome": "rejected", "reason": "x" })
+		);
+		assert_eq!(
+			serde_json::to_value(Outcome::Verified).unwrap(),
+			serde_json::json!({ "outcome": "verified" })
+		);
+		assert!(
+			serde_json::from_str::<RelayPayload>(r#"{"block":1,"commitment":"0xzz"}"#).is_err()
+		);
+	}
+
+	#[tokio::test]
+	async fn rpc_sink_sends_and_reads_back() {
+		let mock = MockRpcClient::builder()
+			.method_handler(SET_VERIFIER_KEY, |p| async move {
+				let (hex,): (String,) = serde_json::from_str(p.expect("params").get()).unwrap();
+				assert_eq!(hex, "0x0102");
+				Json(Outcome::Verified)
+			})
+			.method_handler(SET_KEYSET_COMMITMENT, |p| async move {
+				let (hex,): (String,) = serde_json::from_str(p.expect("params").get()).unwrap();
+				assert_eq!(hex, "0x0a0b");
+				Json(Outcome::Verified)
+			})
+			.method_handler(SUBMIT, |p| async move {
+				let (got,): (RelayPayload,) =
+					serde_json::from_str(p.expect("params").get()).unwrap();
+				assert_eq!(got, payload());
+				Json(Outcome::Rejected { reason: "bad proof".into() })
+			})
+			.method_handler(STATUS, |_| async {
+				Json(Status { keyset_size: Some(5), last_block: Some(7) })
+			})
+			.build();
+		let mut sink = RpcSink::from_rpc_client(RpcClient::new(mock));
+		assert_eq!(sink.set_verifier_key(&[1, 2]).await.unwrap(), Outcome::Verified);
+		assert_eq!(sink.set_keyset_commitment(&[10, 11]).await.unwrap(), Outcome::Verified);
+		assert_eq!(
+			sink.submit(&payload()).await.unwrap(),
+			Outcome::Rejected { reason: "bad proof".into() }
+		);
+		assert_eq!(
+			sink.status().await.unwrap(),
+			Status { keyset_size: Some(5), last_block: Some(7) }
+		);
+	}
+
+	/// An answer that is not an `Outcome` is an error (the relay treats it as fatal), not a
+	/// silently misread verdict.
+	#[tokio::test]
+	async fn off_protocol_answer_is_an_error() {
+		let mock = MockRpcClient::builder()
+			.method_handler(SUBMIT, |_| async { Json(serde_json::json!({ "outcome": "maybe" })) })
+			.build();
+		let mut sink = RpcSink::from_rpc_client(RpcClient::new(mock));
+		assert!(matches!(sink.submit(&payload()).await, Err(Error::Rpc { method: SUBMIT, .. })));
+	}
+}
