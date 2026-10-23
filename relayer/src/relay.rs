@@ -4,10 +4,11 @@
 //!
 //! For each justification, in block order:
 //! 1. decode it;
-//! 2. if its validator set id differs from the one in use, look the set up at its block; if the
-//!    keys differ too, commit to the new keyset and install it on the sink first (a set id
-//!    change with the same keys, a session rollover, needs nothing else). Before the first
-//!    keyset of a run, the verifier key is installed;
+//! 2. if its validator set id differs from the one in use, look the set up at its block, and
+//!    install its keyset commitment on the sink under the new set id. If the keys differ, the
+//!    keyset is committed to afresh; if they are the same (a session rollover), the commitment in
+//!    use is installed again under the new id. Before the first keyset of a run, the verifier key
+//!    is installed;
 //! 3. aggregate the signatures and check the aggregate (`bls`);
 //! 4. prove the aggregate key (`apk`);
 //! 5. submit, and record the outcome in the store.
@@ -98,14 +99,16 @@ impl<S: Sink> Relay<S> {
 			},
 		};
 		// The source delivers blocks in increasing order; this keeps the relay (and the sink) from
-		// ever going back to an older commitment or validator set even if that changed.
-		let active_set = self.active.as_ref().map(|a| a.set.id);
-		if d.block <= self.last_block() || active_set.is_some_and(|id| d.set_id < id) {
+		// ever going back to an older commitment or validator set even if that changed. The set id
+		// floor is the stored one, so it holds across restarts (a backfill may replay a skipped
+		// justification of a set older than the one the sink has).
+		let installed_set = self.store.state().set_id;
+		if d.block <= self.last_block() || installed_set.is_some_and(|id| d.set_id < id) {
 			tracing::warn!(
 				block = d.block,
 				set_id = d.set_id,
 				last_block = self.last_block(),
-				?active_set,
+				?installed_set,
 				"older than what was relayed; skipped"
 			);
 			return Ok(());
@@ -127,7 +130,7 @@ impl<S: Sink> Relay<S> {
 				return Ok(());
 			},
 		};
-		// Proving takes ~100 ms of CPU (more in debug builds): keep it off the async workers.
+		// Proving takes 60–90 ms of CPU in a release build (more in debug): keep it off the async workers.
 		let started = std::time::Instant::now();
 		let proved = tokio::task::block_in_place(|| {
 			apk::prove(&self.setup, &active.keyset, &aggregate.apk_g1, &aggregate.bitmask)
@@ -195,14 +198,21 @@ impl<S: Sink> Relay<S> {
 		let pk_g1s: Vec<_> = keys.iter().map(Key::pk_g1).collect();
 		let hash = apk::keyset_hash(&pk_g1s);
 
-		// A session rollover: a new set id, the same keys in the same order.
-		if let Some(active) = self.active.as_mut().filter(|a| a.keyset.hash == hash) {
+		// A session rollover: a new set id, the same keys in the same order. The sink binds a
+		// keyset to its set id, so the same commitment is installed again under the new id.
+		if let Some(mut active) = self.active.take_if(|a| a.keyset.hash == hash) {
 			tracing::info!(
 				from = active.set.id,
 				to = set.id,
 				"validator set id changed, same keys"
 			);
-			active.set = set;
+			let installed = self.install_keyset(set.id, &active.keyset, active.keys.len()).await;
+			// Only an installed set becomes the active one.
+			if installed.is_ok() {
+				active.set = set;
+			}
+			self.active = Some(active);
+			installed?;
 			return Ok(true);
 		}
 
@@ -232,22 +242,38 @@ impl<S: Sink> Relay<S> {
 			}
 			self.verifier_key_installed = true;
 		}
-		match self.sink.set_keyset_commitment(keyset.commitment()).await? {
-			Outcome::Rejected { reason } => {
-				return Err(Fatal::KeysetRefused { set_id: set.id, reason });
-			},
-			outcome => tracing::warn!(
-				set_id = set.id,
-				validators = keys.len(),
-				keyset_hash = %hex::encode(hash),
-				?outcome,
-				insecure_handover = true,
-				"keyset installed on the sink"
-			),
-		}
-		self.store.set_keyset(&hash)?;
+		self.install_keyset(set.id, &keyset, keys.len()).await?;
 		self.active = Some(Active { set, keys, keyset });
 		Ok(true)
+	}
+
+	/// Installs `keyset`'s commitment on the sink for set `set_id`. Trusted in this PoC (see the
+	/// module docs): in production the first one comes from an on-chain referendum and each later
+	/// one needs an APK proof that the current set approved it.
+	///
+	/// The set id is stored first, so the stored floor is never below the sink's (a crash between
+	/// the two leaves the floor one set ahead, which only skips older justifications).
+	async fn install_keyset(
+		&mut self,
+		set_id: u64,
+		keyset: &Keyset,
+		validators: usize,
+	) -> Result<(), Fatal> {
+		self.store.set_keyset(&keyset.hash, set_id)?;
+		match self.sink.set_keyset_commitment(set_id, keyset.commitment()).await? {
+			Outcome::Rejected { reason } => Err(Fatal::KeysetRefused { set_id, reason }),
+			outcome => {
+				tracing::warn!(
+					set_id,
+					validators,
+					keyset_hash = %hex::encode(keyset.hash),
+					?outcome,
+					insecure_handover = true,
+					"keyset installed on the sink"
+				);
+				Ok(())
+			},
+		}
 	}
 }
 

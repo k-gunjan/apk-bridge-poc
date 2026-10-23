@@ -157,9 +157,14 @@ pub fn aggregate(
 
 	// The threshold depends only on which slots hold a signature, so check it before parsing or
 	// summing anything.
-	let mut bitmask = Vec::with_capacity(n);
-	bitmask.extend(signatures.iter().map(|sig| sig.is_some()));
-	let signed = signatures.iter().filter(|sig| sig.is_some()).count();
+	let mut signed = 0;
+	let bitmask: Vec<bool> = signatures
+		.iter()
+		.map(|sig| {
+			signed += usize::from(sig.is_some());
+			sig.is_some()
+		})
+		.collect();
 	if signed < threshold(n) {
 		return Err(Error::BelowThreshold { signed, n });
 	}

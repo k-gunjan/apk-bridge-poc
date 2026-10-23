@@ -27,7 +27,7 @@ struct Args {
 	/// The sink's WebSocket RPC endpoint (the light client).
 	#[arg(long, env = "APK_SINK_URL", default_value = "ws://127.0.0.1:9955")]
 	sink_url: String,
-	/// Seed of the INSECURE setup; the light client must use the same one.
+	/// Seed of the INSECURE setup. The verifier key comes from it and is installed on the sink.
 	#[arg(long, env = "APK_SEED", default_value_t = DEFAULT_SEED)]
 	seed: u64,
 	/// The largest validator set the setup is made for (rounded up to the next supported size).

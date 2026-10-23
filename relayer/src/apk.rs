@@ -278,6 +278,13 @@ pub fn verify(
 	Ok(verifier.verify_simple(&public_input, &proof)?)
 }
 
+/// Checks that `bytes` are a verifier key: `(g1, g2, τ·g2)` on BW6-767, canonical, every point
+/// on its curve and in its subgroup.
+pub fn check_verifier_key(bytes: &[u8]) -> Result<(), Error> {
+	decode_exact::<<PcsParamsOf<Bls12_381Config> as PcsParams>::RVK>(bytes, "verifier key")?;
+	Ok(())
+}
+
 /// Decodes a public input into `(apk_G1, bitmask)`. Only the encoding [`prove`] produces is
 /// accepted: `Bitmask` stores raw limbs and a padding size, so other byte strings decode to the
 /// same bits.

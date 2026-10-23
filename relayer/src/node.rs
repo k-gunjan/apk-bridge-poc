@@ -154,20 +154,7 @@ impl Decoded {
 pub fn decode_justification(bytes: &[u8]) -> Result<Decoded, Error> {
 	let VersionedFinalityProof::V1(signed) = decode_proof(bytes)?;
 	let commitment = signed.commitment;
-
-	// `Payload`'s entries are private; its SCALE form is `Vec<([u8; 2], Vec<u8>)>`
-	// (`payload.rs:55`), so decode that to see all of them.
-	let entries = Vec::<([u8; 2], Vec<u8>)>::decode_all(&mut &commitment.payload.encode()[..])
-		.map_err(Error::decode("Payload"))?;
-	match entries.as_slice() {
-		[(id, root)] if *id == MMR_ROOT_ID && root.len() == 32 => {},
-		other => {
-			return Err(Error::Payload(format!(
-				"{} entries, expected exactly one \"mh\" with 32 bytes",
-				other.len()
-			)));
-		},
-	}
+	check_payload(&commitment)?;
 	let encoded = commitment.encode();
 	let commitment_bytes = <[u8; COMMITMENT_LEN]>::try_from(encoded.as_slice()).map_err(|_| {
 		Error::Malformed(format!(
@@ -197,6 +184,52 @@ pub fn decode_justification(bytes: &[u8]) -> Result<Decoded, Error> {
 		commitment: commitment_bytes,
 		signatures,
 	})
+}
+
+/// A signed commitment, decoded from its 48 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommitmentInfo {
+	/// The block it finalizes.
+	pub block: u32,
+	/// The validator set that signed it.
+	pub set_id: u64,
+	/// The MMR root in its `"mh"` payload.
+	pub mmr_root: [u8; 32],
+}
+
+/// Decodes the 48 bytes a validator set signed, as a verifier receives them: exactly one SCALE
+/// `Commitment<u32>` whose payload is one `"mh"` entry with a 32-byte MMR root, in its canonical
+/// encoding (it must re-encode to the same bytes).
+pub fn decode_commitment(bytes: &[u8]) -> Result<CommitmentInfo, Error> {
+	const WHAT: &str = "Commitment";
+	let commitment = sp_consensus_beefy::Commitment::<u32>::decode_all(&mut &bytes[..])
+		.map_err(Error::decode(WHAT))?;
+	if commitment.encode() != bytes {
+		return Err(Error::NonCanonical(WHAT));
+	}
+	let mmr_root = check_payload(&commitment)?;
+	Ok(CommitmentInfo {
+		block: commitment.block_number,
+		set_id: commitment.validator_set_id,
+		mmr_root,
+	})
+}
+
+/// Checks that the payload is exactly one `"mh"` entry with 32 bytes, and returns that root.
+fn check_payload(commitment: &sp_consensus_beefy::Commitment<u32>) -> Result<[u8; 32], Error> {
+	// `Payload`'s entries are private; its SCALE form is `Vec<([u8; 2], Vec<u8>)>`
+	// (`payload.rs:55`), so decode that to see all of them.
+	let entries = Vec::<([u8; 2], Vec<u8>)>::decode_all(&mut &commitment.payload.encode()[..])
+		.map_err(Error::decode("Payload"))?;
+	match entries.as_slice() {
+		[(id, root)] if *id == MMR_ROOT_ID => <[u8; 32]>::try_from(root.as_slice()).map_err(|_| {
+			Error::Payload(format!("\"mh\" entry of {} bytes, expected 32", root.len()))
+		}),
+		other => Err(Error::Payload(format!(
+			"{} entries, expected exactly one \"mh\" with 32 bytes",
+			other.len()
+		))),
+	}
 }
 
 /// Only the block number, without the payload checks: the source orders and dedupes by it.
