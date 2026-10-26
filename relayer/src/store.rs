@@ -51,6 +51,10 @@ pub struct State {
 	/// operators only: the relayer installs the keyset again after every restart, because the
 	/// sink may have restarted too.
 	pub keyset_hash: Option<String>,
+	/// The validator set id last installed on the sink (written just before installing it). The
+	/// relay skips anything signed by an older set, also after a restart: the sink only takes set
+	/// ids that grow, so installing an older one would be refused.
+	pub set_id: Option<u64>,
 	/// The latest submissions, oldest first, at most `RECENT`.
 	pub recent: Vec<Submission>,
 }
@@ -80,9 +84,10 @@ impl Store {
 		&self.state
 	}
 
-	/// Records that the keyset with `hash` was installed on the sink.
-	pub fn set_keyset(&mut self, hash: &[u8; 32]) -> Result<(), Error> {
+	/// Records that the keyset with `hash` is being installed on the sink for set `set_id`.
+	pub fn set_keyset(&mut self, hash: &[u8; 32], set_id: u64) -> Result<(), Error> {
 		self.state.keyset_hash = Some(format!("0x{}", hex::encode(hash)));
+		self.state.set_id = Some(set_id);
 		self.save()
 	}
 
@@ -150,7 +155,7 @@ mod tests {
 		let mut store = Store::open(&path).unwrap();
 		assert_eq!(store.state(), &State::default());
 
-		store.set_keyset(&[0xab; 32]).unwrap();
+		store.set_keyset(&[0xab; 32], 4).unwrap();
 		store.record(9, Outcome::Verified).unwrap();
 		store.record(17, Outcome::Rejected { reason: "bad".into() }).unwrap();
 		let reopened = Store::open(&path).unwrap();
@@ -160,6 +165,7 @@ mod tests {
 			reopened.state().keyset_hash.as_deref(),
 			Some(format!("0x{}", "ab".repeat(32)).as_str())
 		);
+		assert_eq!(reopened.state().set_id, Some(4));
 		assert!(!dir.path().join("state.json.tmp").exists(), "temporary file renamed away");
 	}
 

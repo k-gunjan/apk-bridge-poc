@@ -4,7 +4,7 @@
 //! with the light client, and [`RpcSink`], the JSON-RPC client for it.
 //!
 //! The sink is shaped like an on-chain verifier: it is given the verifier key once
-//! ([`Sink::set_verifier_key`]), the validator set's keyset commitment once per set
+//! ([`Sink::set_verifier_key`]), the keyset commitment of each validator set with its set id
 //! ([`Sink::set_keyset_commitment`]), and then one [`RelayPayload`] per justification
 //! ([`Sink::submit`]). Each call answers with an [`Outcome`]: the light client
 //! verifies on the spot and answers [`Outcome::Verified`] or [`Outcome::Rejected`]; a contract sink
@@ -13,9 +13,11 @@
 //! Wire format (JSON-RPC over WebSocket; all bytes are `0x` hex strings):
 //! - `apk_setVerifierKey(["0x…"])` → `{"outcome": "verified" | "accepted"}` or
 //!   `{"outcome": "rejected", "reason": "…"}`;
-//! - `apk_setKeysetCommitment(["0x…"])` → the same;
+//! - `apk_setKeysetCommitment([setId, "0x…"])` → the same. The sink holds the latest keyset; a
+//!   commitment verifies only if it names that keyset's set id, and set ids only grow;
 //! - `apk_submit([{"block", "commitment", "publicInput", "proof", "apkG2", "asigG1"}])` → the same;
-//! - `apk_status([])` → `{"keysetSize": n | null, "lastBlock": n | null}`.
+//! - `apk_status([])` → `{"setId": n | null, "keysetSize": n | null, "lastBlock": n | null}`;
+//! - `apk_getCommitment([])` → `null` or `{"block", "setId", "commitment"}`, the latest verified.
 //!
 //! # Trusted set-up of the verifier (proof of concept only)
 //!
@@ -38,20 +40,24 @@ const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// (arkworks compressed) as one hex string. Result: [`Outcome`]. Trusted in this PoC, see the
 /// [module docs](self).
 pub const SET_VERIFIER_KEY: &str = "apk_setVerifierKey";
-/// JSON-RPC method: set the keyset commitment of the active validator set. Trusted in this PoC,
-/// see the [module docs](self).
-/// Params: `["0x…"]`, the commitment (arkworks compressed) as one hex string. Result: [`Outcome`].
+/// JSON-RPC method: set the keyset commitment of a validator set. Trusted in this PoC, see the
+/// [module docs](self).
+/// Params: `[setId, "0x…"]`, the validator set id and the commitment (arkworks compressed) as a hex
+/// string. Result: [`Outcome`].
 pub const SET_KEYSET_COMMITMENT: &str = "apk_setKeysetCommitment";
 /// JSON-RPC method: submit one justification. Params: `[RelayPayload]`. Result: [`Outcome`].
 pub const SUBMIT: &str = "apk_submit";
 /// JSON-RPC method: what the sink holds. Params: `[]`. Result: [`Status`].
 pub const STATUS: &str = "apk_status";
+/// JSON-RPC method: the latest verified commitment. Params: `[]`. Result: `null` or
+/// [`VerifiedCommitment`].
+pub const GET_COMMITMENT: &str = "apk_getCommitment";
 
 /// Everything the verifier needs for one justification, as sent over the wire (bytes as `0x` hex).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RelayPayload {
-	/// The block the commitment finalizes (also inside `commitment`; sent for logs).
+	/// The block the commitment finalizes (also inside `commitment`; a verifier checks they agree).
 	pub block: u32,
 	/// The 48-byte SCALE commitment the validators signed.
 	#[serde(with = "hex_bytes")]
@@ -89,10 +95,26 @@ pub enum Outcome {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-	/// The size of the validator set whose keyset commitment it has, if any.
+	/// The validator set id of the keyset commitment it has, if any.
+	pub set_id: Option<u64>,
+	/// The size of that validator set.
 	pub keyset_size: Option<usize>,
 	/// The last block it verified, if any.
 	pub last_block: Option<u32>,
+}
+
+/// The latest commitment a sink verified: the block and its signed commitment together, so a
+/// reader never sees one without the other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedCommitment {
+	/// The block it finalizes.
+	pub block: u32,
+	/// The validator set that signed it (the keyset installed for this set id).
+	pub set_id: u64,
+	/// The 48-byte SCALE commitment the validators signed (it carries the MMR root).
+	#[serde(with = "hex_bytes")]
+	pub commitment: Vec<u8>,
 }
 
 /// Errors talking to a sink. A [`Outcome::Rejected`] is an answer, not an error.
@@ -117,13 +139,16 @@ pub trait Sink {
 		key: &[u8],
 	) -> impl Future<Output = Result<Outcome, Error>> + Send;
 
-	/// Installs the keyset commitment of the validator set that signs from now on.
+	/// Installs the keyset commitment of validator set `set_id`, the set that signs from now on.
+	/// A sink accepts set ids that only grow, and checks each commitment against the keyset of the
+	/// set id it names.
 	///
 	/// PoC: set on the relayer's word. In production the initial one is set by an on-chain
 	/// referendum, and each later one is accepted only with an APK proof (like a BEEFY
 	/// justification) that the current validator set approved the next.
 	fn set_keyset_commitment(
 		&mut self,
+		set_id: u64,
 		commitment: &[u8],
 	) -> impl Future<Output = Result<Outcome, Error>> + Send;
 
@@ -183,11 +208,15 @@ impl Sink for RpcSink {
 			.map_err(|source| Error::Rpc { method: SET_VERIFIER_KEY, source })
 	}
 
-	async fn set_keyset_commitment(&mut self, commitment: &[u8]) -> Result<Outcome, Error> {
+	async fn set_keyset_commitment(
+		&mut self,
+		set_id: u64,
+		commitment: &[u8],
+	) -> Result<Outcome, Error> {
 		// Trusted in this PoC; see the module docs for how production sets it.
 		let hex = format!("0x{}", hex::encode(commitment));
 		self.rpc
-			.request(SET_KEYSET_COMMITMENT, rpc_params![hex])
+			.request(SET_KEYSET_COMMITMENT, rpc_params![set_id, hex])
 			.await
 			.map_err(|source| Error::Rpc { method: SET_KEYSET_COMMITMENT, source })
 	}
@@ -261,8 +290,9 @@ mod tests {
 				Json(Outcome::Verified)
 			})
 			.method_handler(SET_KEYSET_COMMITMENT, |p| async move {
-				let (hex,): (String,) = serde_json::from_str(p.expect("params").get()).unwrap();
-				assert_eq!(hex, "0x0a0b");
+				let (set_id, hex): (u64, String) =
+					serde_json::from_str(p.expect("params").get()).unwrap();
+				assert_eq!((set_id, hex.as_str()), (3, "0x0a0b"));
 				Json(Outcome::Verified)
 			})
 			.method_handler(SUBMIT, |p| async move {
@@ -272,19 +302,19 @@ mod tests {
 				Json(Outcome::Rejected { reason: "bad proof".into() })
 			})
 			.method_handler(STATUS, |_| async {
-				Json(Status { keyset_size: Some(5), last_block: Some(7) })
+				Json(Status { set_id: Some(3), keyset_size: Some(5), last_block: Some(7) })
 			})
 			.build();
 		let mut sink = RpcSink::from_rpc_client(RpcClient::new(mock));
 		assert_eq!(sink.set_verifier_key(&[1, 2]).await.unwrap(), Outcome::Verified);
-		assert_eq!(sink.set_keyset_commitment(&[10, 11]).await.unwrap(), Outcome::Verified);
+		assert_eq!(sink.set_keyset_commitment(3, &[10, 11]).await.unwrap(), Outcome::Verified);
 		assert_eq!(
 			sink.submit(&payload()).await.unwrap(),
 			Outcome::Rejected { reason: "bad proof".into() }
 		);
 		assert_eq!(
 			sink.status().await.unwrap(),
-			Status { keyset_size: Some(5), last_block: Some(7) }
+			Status { set_id: Some(3), keyset_size: Some(5), last_block: Some(7) }
 		);
 	}
 
