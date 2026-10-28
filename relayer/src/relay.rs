@@ -54,6 +54,9 @@ pub enum Fatal {
 	/// The store could not be written.
 	#[error(transparent)]
 	Store(#[from] store::Error),
+	/// The sink answered a call with an outcome that call cannot have.
+	#[error("the sink answered {call} with {outcome:?}, which that call cannot return")]
+	UnexpectedOutcome { call: &'static str, outcome: Outcome },
 }
 
 /// The validator set in use.
@@ -153,7 +156,15 @@ impl<S: Sink> Relay<S> {
 			apk_g2: aggregate.apk_g2.to_vec(),
 			asig_g1: aggregate.asig_g1.to_vec(),
 		};
-		let outcome = self.sink.submit(&payload).await?;
+		let outcome = match self.sink.submit(&payload).await? {
+			Outcome::Success => {
+				return Err(Fatal::UnexpectedOutcome {
+					call: "a submission",
+					outcome: Outcome::Success,
+				});
+			},
+			outcome => outcome,
+		};
 		// Recorded first: the store caps a rejection reason, and the log shows the capped copy.
 		self.store.record(d.block, outcome)?;
 		let outcome = self.store.state().recent.last().map(|s| &s.outcome);
@@ -233,12 +244,15 @@ impl<S: Sink> Relay<S> {
 		// the current set approved them.
 		if !self.verifier_key_installed {
 			match self.sink.set_verifier_key(self.setup.verifier_key()).await? {
-				Outcome::Rejected { reason } => return Err(Fatal::VerifierKeyRefused { reason }),
-				outcome => tracing::warn!(
-					?outcome,
-					insecure_handover = true,
-					"verifier key installed on the sink"
-				),
+				Outcome::Success => {
+					tracing::warn!(insecure_handover = true, "verifier key installed on the sink")
+				},
+				Outcome::Rejected { reason } => {
+					return Err(Fatal::VerifierKeyRefused { reason });
+				},
+				outcome => {
+					return Err(Fatal::UnexpectedOutcome { call: "the verifier key", outcome });
+				},
 			}
 			self.verifier_key_installed = true;
 		}
@@ -261,18 +275,18 @@ impl<S: Sink> Relay<S> {
 	) -> Result<(), Fatal> {
 		self.store.set_keyset(&keyset.hash, set_id)?;
 		match self.sink.set_keyset_commitment(set_id, keyset.commitment()).await? {
-			Outcome::Rejected { reason } => Err(Fatal::KeysetRefused { set_id, reason }),
-			outcome => {
+			Outcome::Success => {
 				tracing::warn!(
 					set_id,
 					validators,
 					keyset_hash = %hex::encode(keyset.hash),
-					?outcome,
 					insecure_handover = true,
 					"keyset installed on the sink"
 				);
 				Ok(())
 			},
+			Outcome::Rejected { reason } => Err(Fatal::KeysetRefused { set_id, reason }),
+			outcome => Err(Fatal::UnexpectedOutcome { call: "the keyset commitment", outcome }),
 		}
 	}
 }

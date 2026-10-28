@@ -3,7 +3,7 @@
 # Stops, starts or restarts one node of a network started by start-network.sh, reusing its
 # recorded arguments, database and node key (so its peer id stays the same).
 # Usage: network/node-ctl.sh stop|start|restart|status NAME [--dir DIR]
-#   e.g. network/node-ctl.sh stop eve     # partial-signer tests (T-I9)
+#   e.g. network/node-ctl.sh stop eve
 
 set -euo pipefail
 

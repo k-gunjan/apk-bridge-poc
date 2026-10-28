@@ -37,7 +37,8 @@ struct Args {
 	/// The relayer's state file.
 	#[arg(long, env = "APK_STORE", default_value = "relayer-state.json")]
 	store: PathBuf,
-	/// At most this many blocks are scanned for stored justifications after a (re)connect.
+	/// At most this many of the latest blocks are scanned for stored justifications after a
+	/// (re)connect (0: none).
 	#[arg(long, env = "APK_MAX_BACKFILL", default_value_t = 1000)]
 	max_backfill: u32,
 	/// Log filter, e.g. `info` or `info,apk_relayer::node=debug` (`RUST_LOG` overrides it).

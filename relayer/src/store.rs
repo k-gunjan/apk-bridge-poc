@@ -92,16 +92,18 @@ impl Store {
 	}
 
 	/// Records a submission: the relayer resumes after `block` whatever the outcome (a rejected
-	/// justification would be rejected again).
-	pub fn record(&mut self, block: u32, mut outcome: Outcome) -> Result<(), Error> {
+	/// justification would be rejected again). Returns the outcome as stored, its rejection reason
+	/// capped.
+	pub fn record(&mut self, block: u32, mut outcome: Outcome) -> Result<Outcome, Error> {
 		if let Outcome::Rejected { reason } = &mut outcome {
 			truncate(reason, MAX_REASON);
 		}
 		self.state.last_block = self.state.last_block.max(block);
-		self.state.recent.push(Submission { block, outcome });
+		self.state.recent.push(Submission { block, outcome: outcome.clone() });
 		let excess = self.state.recent.len().saturating_sub(RECENT);
 		self.state.recent.drain(..excess);
-		self.save()
+		self.save()?;
+		Ok(outcome)
 	}
 
 	/// Writes the state to a temporary file, syncs it and renames it over the store, so a crash

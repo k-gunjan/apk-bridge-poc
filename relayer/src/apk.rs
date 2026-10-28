@@ -221,10 +221,9 @@ pub struct Proof {
 /// Proves that `apk_g1` is the sum of the keys `bitmask` selects (bit `i` = validator `i`).
 ///
 /// Before returning, it checks that the apk apk-proofs computed for the bitmask equals `apk_g1`
-/// (which the caller summed from the signers' keys independently), and verifies the encoded
-/// proof with [`verify`], the bytes-only path a verifier uses.
-///
-/// Each call builds a fresh prover (`Apk381::prove`), hence the keyset clone.
+/// (which the caller summed from the signers' keys independently). In debug builds it also
+/// verifies the encoded proof with [`verify`], the bytes-only path a verifier uses
+/// ([`Error::LocalVerifyFailed`] if that fails)
 pub fn prove(
 	setup: &Setup,
 	keyset: &Keyset,
@@ -249,8 +248,13 @@ pub fn prove(
 		public_input: encode(&public_input, "public input")?,
 		proof: encode(&proof, "proof")?,
 	};
-	if !verify(&setup.verifier_key, &keyset.commitment_bytes, &proved.public_input, &proved.proof)?
-	{
+	if cfg!(debug_assertions)
+		&& !verify(
+			&setup.verifier_key,
+			&keyset.commitment_bytes,
+			&proved.public_input,
+			&proved.proof,
+		)? {
 		return Err(Error::LocalVerifyFailed);
 	}
 	Ok(proved)
@@ -290,8 +294,10 @@ pub fn check_verifier_key(bytes: &[u8]) -> Result<(), Error> {
 /// same bits.
 pub fn public_input_parts(public_input: &[u8]) -> Result<([u8; G1_LEN], Vec<bool>), Error> {
 	let pi = decode_public_input(public_input)?;
-	let apk = encode(&pi.apk, "apk_G1")?;
-	let apk = apk.try_into().map_err(|_| Error::NonCanonical { what: "apk_G1" })?;
+	let mut apk = [0u8; G1_LEN];
+	pi.apk
+		.serialize_compressed(&mut apk[..])
+		.map_err(|source| Error::Encode { what: "apk_G1", source })?;
 	Ok((apk, pi.bitmask.to_bits()))
 }
 

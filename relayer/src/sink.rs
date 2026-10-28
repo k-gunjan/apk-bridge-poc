@@ -6,16 +6,23 @@
 //! The sink is shaped like an on-chain verifier: it is given the verifier key once
 //! ([`Sink::set_verifier_key`]), the keyset commitment of each validator set with its set id
 //! ([`Sink::set_keyset_commitment`]), and then one [`RelayPayload`] per justification
-//! ([`Sink::submit`]). Each call answers with an [`Outcome`]: the light client
-//! verifies on the spot and answers [`Outcome::Verified`] or [`Outcome::Rejected`]; a contract sink
-//! would answer [`Outcome::Accepted`] once its transaction is in the pool, the verdict coming later.
+//! ([`Sink::submit`]).
+//!
+//! Every call answers with an [`Outcome`]:
+//! - the two set-up calls with [`Outcome::Success`] or [`Outcome::Rejected`];
+//! - a submission with [`Outcome::Verified`] or [`Outcome::Rejected`] (the light client verifies
+//!   on the spot); a contract sink would answer [`Outcome::Accepted`] once its transaction is in
+//!   the pool, the verdict coming later.
+//!
+//! Any other answer is off-protocol for that call.
 //!
 //! Wire format (JSON-RPC over WebSocket; all bytes are `0x` hex strings):
-//! - `apk_setVerifierKey(["0x…"])` → `{"outcome": "verified" | "accepted"}` or
+//! - `apk_setVerifierKey(["0x…"])` → `{"outcome": "success"}` or
 //!   `{"outcome": "rejected", "reason": "…"}`;
 //! - `apk_setKeysetCommitment([setId, "0x…"])` → the same. The sink holds the latest keyset; a
 //!   commitment verifies only if it names that keyset's set id, and set ids only grow;
-//! - `apk_submit([{"block", "commitment", "publicInput", "proof", "apkG2", "asigG1"}])` → the same;
+//! - `apk_submit([{"block", "commitment", "publicInput", "proof", "apkG2", "asigG1"}])` →
+//!   `{"outcome": "verified" | "accepted"}` or `{"outcome": "rejected", "reason": "…"}`;
 //! - `apk_status([])` → `{"setId": n | null, "keysetSize": n | null, "lastBlock": n | null}`;
 //! - `apk_getCommitment([])` → `null` or `{"block", "setId", "commitment"}`, the latest verified.
 //!
@@ -37,15 +44,16 @@ use subxt_rpcs::{RpcClient, client::rpc_params};
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// JSON-RPC method: set the verifier key (`(g1, g2, τ·g2)` on BW6-767). Params: `["0x…"]`, the key
-/// (arkworks compressed) as one hex string. Result: [`Outcome`]. Trusted in this PoC, see the
-/// [module docs](self).
+/// (arkworks compressed) as one hex string. Result: [`Outcome::Success`] or [`Outcome::Rejected`].
+/// Trusted in this PoC, see the [module docs](self).
 pub const SET_VERIFIER_KEY: &str = "apk_setVerifierKey";
 /// JSON-RPC method: set the keyset commitment of a validator set. Trusted in this PoC, see the
 /// [module docs](self).
 /// Params: `[setId, "0x…"]`, the validator set id and the commitment (arkworks compressed) as a hex
-/// string. Result: [`Outcome`].
+/// string. Result: [`Outcome::Success`] or [`Outcome::Rejected`].
 pub const SET_KEYSET_COMMITMENT: &str = "apk_setKeysetCommitment";
-/// JSON-RPC method: submit one justification. Params: `[RelayPayload]`. Result: [`Outcome`].
+/// JSON-RPC method: submit one justification. Params: `[RelayPayload]`. Result:
+/// [`Outcome::Verified`], [`Outcome::Accepted`] or [`Outcome::Rejected`].
 pub const SUBMIT: &str = "apk_submit";
 /// JSON-RPC method: what the sink holds. Params: `[]`. Result: [`Status`].
 pub const STATUS: &str = "apk_status";
@@ -80,11 +88,13 @@ pub struct RelayPayload {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum Outcome {
-	/// Taken, verdict pending (a transaction in the pool).
+	/// A set-up call: installed (or already installed, the same).
+	Success,
+	/// A submission: taken, verdict pending (a transaction in the pool).
 	Accepted,
-	/// Verified and recorded.
+	/// A submission: verified and recorded.
 	Verified,
-	/// Refused.
+	/// Any call: refused.
 	Rejected {
 		/// Why.
 		reason: String,
@@ -117,7 +127,7 @@ pub struct VerifiedCommitment {
 	pub commitment: Vec<u8>,
 }
 
-/// Errors talking to a sink. A [`Outcome::Rejected`] is an answer, not an error.
+/// Errors talking to a sink. An [`Outcome::Rejected`] is an answer, not an error.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
 	/// Connecting failed.
@@ -276,6 +286,10 @@ mod tests {
 			serde_json::to_value(Outcome::Verified).unwrap(),
 			serde_json::json!({ "outcome": "verified" })
 		);
+		assert_eq!(
+			serde_json::to_value(Outcome::Success).unwrap(),
+			serde_json::json!({ "outcome": "success" })
+		);
 		assert!(
 			serde_json::from_str::<RelayPayload>(r#"{"block":1,"commitment":"0xzz"}"#).is_err()
 		);
@@ -287,13 +301,13 @@ mod tests {
 			.method_handler(SET_VERIFIER_KEY, |p| async move {
 				let (hex,): (String,) = serde_json::from_str(p.expect("params").get()).unwrap();
 				assert_eq!(hex, "0x0102");
-				Json(Outcome::Verified)
+				Json(Outcome::Success)
 			})
 			.method_handler(SET_KEYSET_COMMITMENT, |p| async move {
 				let (set_id, hex): (u64, String) =
 					serde_json::from_str(p.expect("params").get()).unwrap();
 				assert_eq!((set_id, hex.as_str()), (3, "0x0a0b"));
-				Json(Outcome::Verified)
+				Json(Outcome::Rejected { reason: "older set".into() })
 			})
 			.method_handler(SUBMIT, |p| async move {
 				let (got,): (RelayPayload,) =
@@ -306,8 +320,11 @@ mod tests {
 			})
 			.build();
 		let mut sink = RpcSink::from_rpc_client(RpcClient::new(mock));
-		assert_eq!(sink.set_verifier_key(&[1, 2]).await.unwrap(), Outcome::Verified);
-		assert_eq!(sink.set_keyset_commitment(3, &[10, 11]).await.unwrap(), Outcome::Verified);
+		assert_eq!(sink.set_verifier_key(&[1, 2]).await.unwrap(), Outcome::Success);
+		assert_eq!(
+			sink.set_keyset_commitment(3, &[10, 11]).await.unwrap(),
+			Outcome::Rejected { reason: "older set".into() }
+		);
 		assert_eq!(
 			sink.submit(&payload()).await.unwrap(),
 			Outcome::Rejected { reason: "bad proof".into() }

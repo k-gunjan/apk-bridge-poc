@@ -11,6 +11,12 @@ publish = false
 name = "apk-relayer"
 path = "src/main.rs"
 
+# The light client the relayer submits to in this PoC;
+[[example]]
+name = "rust-light-client"
+path = "examples/rust_light_client.rs"
+test = true
+
 [dependencies]
 thiserror = "2"
 subxt-rpcs = { version = "0.50", features = ["reconnecting-rpc-client"] }
@@ -53,6 +59,7 @@ rand = "0.8"
 rand_chacha = "0.3"
 
 [dev-dependencies]
+jsonrpsee = { version = "0.24", features = ["server"] }
 tempfile = "3"
 ark-ff-04 = { package = "ark-ff", version = "0.4" }
 subxt-rpcs = { version = "0.50", features = ["reconnecting-rpc-client", "mock-rpc-client"] }

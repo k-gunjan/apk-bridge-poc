@@ -74,11 +74,9 @@ pub enum Error {
 	/// BEEFY is not active at the block.
 	#[error("no BEEFY validator set at {0:?}")]
 	NoValidatorSet(H256),
-	/// Neither the block nor its parent has the validator set the justification names.
-	#[error(
-		"validator set {expected} not found at {block:?} (has {at_block}) or its parent (has {at_parent})"
-	)]
-	SetIdMismatch { block: H256, expected: u64, at_block: u64, at_parent: u64 },
+	/// The block's state holds another validator set than the one the justification names.
+	#[error("validator set {expected} not found at {block:?}, which has set {found}")]
+	SetIdMismatch { block: H256, expected: u64, found: u64 },
 }
 
 impl Error {
@@ -109,21 +107,22 @@ impl Error {
 
 /// A decoded BEEFY justification.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Decoded {
+pub struct DecodedJustification {
 	/// The block the commitment finalizes.
 	pub block: u32,
 	/// The validator set that signed it.
 	pub set_id: u64,
 	/// The SCALE-encoded commitment: exactly the bytes the BLS half signs.
-	pub commitment: [u8; COMMITMENT_LEN],
-	/// One slot per validator, in on-chain order (`primitives/consensus/beefy/src/commitment.rs:165-167`).
+	pub signed_commitment: [u8; COMMITMENT_LEN],
+	/// One slot per validator, in on-chain order
+	/// (`primitives/consensus/beefy/src/commitment.rs:165-167`).
 	///
-	/// The number of slots is what the proof itself states; [`Decoded::check_against`] compares
-	/// it with the real validator set.
+	/// The number of slots is what the proof itself states;
+	/// [`DecodedJustification::check_against`] compares it with the real validator set.
 	pub signatures: Vec<Option<[u8; PAIRED_SIG_LEN]>>,
 }
 
-impl Decoded {
+impl DecodedJustification {
 	/// Checks that `set` is the one this justification names: the same set id, and one signature
 	/// slot per validator.
 	pub fn check_against(&self, set: &ValidatorSet) -> Result<(), Error> {
@@ -151,7 +150,7 @@ impl Decoded {
 /// `commitment.rs:196`, silently accepts a signer bitfield that disagrees with the number of
 /// signatures; the round trip rejects that); the payload is exactly one `"mh"` entry with a
 /// 32-byte MMR root; the commitment is 48 bytes; every signature is 177 bytes.
-pub fn decode_justification(bytes: &[u8]) -> Result<Decoded, Error> {
+pub fn decode_justification(bytes: &[u8]) -> Result<DecodedJustification, Error> {
 	let VersionedFinalityProof::V1(signed) = decode_proof(bytes)?;
 	let commitment = signed.commitment;
 	check_payload(&commitment)?;
@@ -178,10 +177,10 @@ pub fn decode_justification(bytes: &[u8]) -> Result<Decoded, Error> {
 		})
 		.collect::<Result<Vec<_>, _>>()?;
 
-	Ok(Decoded {
+	Ok(DecodedJustification {
 		block: commitment.block_number,
 		set_id: commitment.validator_set_id,
-		commitment: commitment_bytes,
+		signed_commitment: commitment_bytes,
 		signatures,
 	})
 }
@@ -300,7 +299,6 @@ async fn connect_ws(url: &str) -> Result<RpcClient, String> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Header {
-	parent_hash: H256,
 	/// Hex, e.g. `"0x2a"`.
 	number: String,
 }
@@ -403,32 +401,23 @@ impl NodeClient {
 		Ok(None)
 	}
 
-	/// The validator set the `BeefyApi_validator_set` runtime API reports at block `hash`.
-	async fn validator_set_exact(&self, hash: H256) -> Result<ValidatorSet, Error> {
+	/// The validator set with id `set_id`, as the `BeefyApi_validator_set` runtime API reports it
+	/// at block `hash`, the block a justification finalizes; [`Error::SetIdMismatch`] if the state
+	/// there holds another set.
+	///
+	/// The state of a block always holds the set that signs it, session boundaries included: the
+	/// pallet deposits the new set's `AuthoritiesChange` digest in the first block of a session,
+	/// with the new set already in its state, and the BEEFY worker starts that set's session at
+	/// that very block (`client/consensus/beefy/src/worker.rs:561-563`), so the new set signs it.
+	pub async fn validator_set(&self, hash: H256, set_id: u64) -> Result<ValidatorSet, Error> {
 		let hex: String =
 			self.request("state_call", rpc_params!["BeefyApi_validator_set", "0x", hash]).await?;
-		ValidatorSet::decode_runtime_api(&decode_hex(&hex)?)?.ok_or(Error::NoValidatorSet(hash))
-	}
-
-	/// The validator set with id `set_id`, looked up at block `hash` (the block a justification
-	/// finalizes). At a session boundary the state at `hash` could already hold the next set, so
-	/// if the id differs the parent block is asked; if neither matches, [`Error::SetIdMismatch`].
-	pub async fn validator_set(&self, hash: H256, set_id: u64) -> Result<ValidatorSet, Error> {
-		let set = self.validator_set_exact(hash).await?;
-		if set.id == set_id {
-			return Ok(set);
+		let set = ValidatorSet::decode_runtime_api(&decode_hex(&hex)?)?
+			.ok_or(Error::NoValidatorSet(hash))?;
+		if set.id != set_id {
+			return Err(Error::SetIdMismatch { block: hash, expected: set_id, found: set.id });
 		}
-		let parent = self.header(hash).await?.parent_hash;
-		let parent_set = self.validator_set_exact(parent).await?;
-		if parent_set.id == set_id {
-			return Ok(parent_set);
-		}
-		Err(Error::SetIdMismatch {
-			block: hash,
-			expected: set_id,
-			at_block: set.id,
-			at_parent: parent_set.id,
-		})
+		Ok(set)
 	}
 }
 
@@ -518,9 +507,10 @@ enum Exit {
 /// 1. Subscribe to `beefy_subscribeJustifications` first, so nothing finalized during the backfill
 ///    is lost (it waits on the subscription).
 /// 2. Backfill: every justification stored in blocks `high_water + 1 ..= BEEFY head`. Each block
-///    costs two RPCs, and this runs after every resubscribe, so on a longer gap only
-///    `head - max_backfill ..= head` is scanned (older justifications are not relayed; a
-///    validator-set change is still seen at the next justification of the new set).
+///    costs two RPCs, and this runs after every resubscribe, so on a longer gap only the last
+///    `max_backfill` blocks, `head - max_backfill + 1 ..= head`, are scanned (none for 0; older
+///    justifications are not relayed; a validator-set change is still seen at the next
+///    justification of the new set).
 /// 3. Stream live items.
 ///
 /// An item is sent only if its block is above `high_water`, which then moves to it: no duplicates
@@ -543,7 +533,7 @@ pub async fn run_source(
 		let started = Instant::now();
 		let exit = tokio::select! {
 			_ = cancel.cancelled() => Exit::Stop,
-			exit = session(&client, &mut high_water, max_backfill, &tx) => exit,
+			exit = run_subscription(&client, &mut high_water, max_backfill, &tx) => exit,
 		};
 		match exit {
 			Exit::Stop => return,
@@ -571,7 +561,8 @@ pub async fn run_source(
 	}
 }
 
-async fn session(
+/// One subscription of [`run_source`]: subscribe, backfill, then stream until it ends.
+async fn run_subscription(
 	client: &NodeClient,
 	high_water: &mut u32,
 	max_backfill: u32,
@@ -619,8 +610,8 @@ async fn session(
 	}
 }
 
-/// Sends the stored justifications of `high_water + 1 ..= BEEFY head`. `Ok(false)` if the receiver
-/// is gone.
+/// Sends the stored justifications of `high_water + 1 ..= BEEFY head`, at most the last
+/// `max_backfill` blocks of it. `Ok(false)` if the receiver is gone.
 async fn backfill(
 	client: &NodeClient,
 	high_water: &mut u32,
@@ -632,7 +623,8 @@ async fn backfill(
 		return Ok(true);
 	}
 	let mut from = *high_water + 1;
-	let lowest = head.saturating_sub(max_backfill).max(1);
+	// Exactly the last `max_backfill` blocks: `head - max_backfill + 1 ..= head` (none for 0).
+	let lowest = head.saturating_add(1).saturating_sub(max_backfill).max(1);
 	if from < lowest {
 		tracing::warn!(
 			high_water = *high_water,
@@ -641,6 +633,9 @@ async fn backfill(
 			"backfill gap over the cap; older justifications are not relayed"
 		);
 		from = lowest;
+	}
+	if from > head {
+		return Ok(true);
 	}
 	tracing::info!(from, to = head, "backfilling stored BEEFY justifications");
 	let mut found = std::pin::pin!(

@@ -68,12 +68,17 @@ pub enum Error {
 /// A validator's BLS public key, validated: both halves are canonical points in the prime-order
 /// subgroup, and pk_G1 is not the identity.
 ///
-/// That pk_G1 and pk_G2 share one secret is not checked per key. The chain checks a proof of
-/// possession binding both halves when keys are set (`pallet_session::set_keys`,
-/// `frame/session/src/lib.rs:707`); genesis keys skip that check and are trusted. A key whose
-/// halves disagree would not be caught by the node either (it checks votes against pk_G1 only),
-/// and every commitment it signs would then fail [`aggregate`]'s pairing check: a permanent skip,
-/// since the aggregate cannot tell which signer is at fault. Unsafe aggregates are never accepted.
+/// That pk_G1 and pk_G2 share one secret is not checked per key: providing valid keys is the
+/// network's job, and the relayer relies on it. The chain checks a proof of possession binding both
+/// halves whenever keys are set (`pallet_session::set_keys`, `frame/session/src/lib.rs:707`), and
+/// the genesis keys of this PoC's network are derived from the node's own dev seeds with the node's
+/// own key type (`network/gen-chainspec`), so both halves always share the secret.
+///
+/// What a key whose halves disagree would do (it can only enter through unchecked genesis keys):
+/// the node would not catch it (it checks votes against pk_G1 only), and every commitment it signs
+/// would fail [`aggregate`]'s pairing check, which cannot tell which signer is at fault. That
+/// would stop relaying for its whole set (liveness), never let a bad aggregate through (safety).
+/// It is not a concern here and is not worked around (no per-signer check and re-aggregation).
 #[derive(Debug, Clone)]
 pub struct Key {
 	pk_g1: G1Affine,
@@ -258,7 +263,7 @@ fn check_len(what: &'static str, bytes: &[u8], expected: usize) -> Result<(), Er
 
 /// Copies `bytes[from..from + N]`.
 ///
-/// SAFETY (no panic): every caller passes a slice whose length it has checked or that is a fixed
+/// Never panics: every caller passes a slice whose length it has checked or that is a fixed
 /// array, with `from + N` within it: `PK_G1_AT + 48` and `PK_G1_AT + 48 + 96` = 177 for a checked
 /// paired key, `SIG_AT + 48` = 113 ≤ 177 for a paired signature.
 #[inline]
@@ -294,7 +299,7 @@ fn parse_g2(what: &'static str, bytes: &[u8; G2_LEN]) -> Result<G2Affine, Error>
 	Ok(p)
 }
 
-/// SAFETY (no panic): a compressed BLS12-381 G1 point, the identity included, is exactly
+/// Never panics: a compressed BLS12-381 G1 point, the identity included, is exactly
 /// `G1_LEN` = 48 bytes (`ark-bls12-381-0.4.0/src/curves/g1.rs:136-142`, `serialized_size`), and
 /// serializing into a slice fails only if the slice is shorter than that. A test checks both sizes.
 #[inline]
@@ -304,7 +309,7 @@ fn g1_bytes(p: &G1Affine) -> [u8; G1_LEN] {
 	out
 }
 
-/// SAFETY (no panic): as [`g1_bytes`], a compressed BLS12-381 G2 point is exactly `G2_LEN` = 96
+/// Never panics: as [`g1_bytes`], a compressed BLS12-381 G2 point is exactly `G2_LEN` = 96
 /// bytes (`ark-bls12-381-0.4.0/src/curves/g2.rs:179`, `serialized_size`).
 #[inline]
 fn g2_bytes(p: &G2Affine) -> [u8; G2_LEN] {
