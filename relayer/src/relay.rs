@@ -13,9 +13,11 @@
 //! 4. prove the aggregate key (`apk`);
 //! 5. submit, and record the outcome in the store.
 //!
-//! A justification that cannot be relayed (bad data, a failed lookup, below threshold, a proving
-//! error) is logged and skipped; the next one is tried. What cannot be recovered from is
-//! [`Fatal`] and stops the relayer.
+//! A justification that cannot be relayed (bad data, a set the node does not have, below
+//! threshold, a proving error) is logged and skipped; the next one is tried. A lookup that fails
+//! because the node connection dropped is not a reason to skip: [`Handled::Retry`] hands the
+//! justification back, and the supervisor retries it after a backoff, before any later one. What
+//! cannot be recovered from is [`Fatal`] and stops the relayer.
 //!
 //! # Trusted set-up of the verifier (proof of concept only)
 //!
@@ -28,7 +30,7 @@
 use crate::{
 	apk::{self, Keyset, Setup},
 	bls::{self, Key},
-	node::{self, Decoded, Justification, NodeClient, ValidatorSet},
+	node::{self, DecodedJustification, Justification, NodeClient, ValidatorSet},
 	sink::{Outcome, RelayPayload, Sink},
 	store::{self, Store},
 };
@@ -57,6 +59,26 @@ pub enum Fatal {
 	/// The sink answered a call with an outcome that call cannot have.
 	#[error("the sink answered {call} with {outcome:?}, which that call cannot return")]
 	UnexpectedOutcome { call: &'static str, outcome: Outcome },
+}
+
+/// What became of one justification.
+#[derive(Debug)]
+pub enum Handled {
+	/// Relayed, or skipped for good (logged): go on with the next one.
+	Done,
+	/// Not handled because the node connection dropped. Hand this justification to
+	/// [`Relay::handle`] again, after a backoff and before any later one; skipping it would lose
+	/// it, since the source has already moved past it.
+	Retry(Justification),
+}
+
+/// Whether the validator set that signed a justification is ready to use.
+enum SetReady {
+	Yes,
+	/// Skip the justification (logged).
+	Skip,
+	/// The node connection dropped during the lookup: try again later.
+	Retry,
 }
 
 /// The validator set in use.
@@ -92,45 +114,48 @@ impl<S: Sink> Relay<S> {
 		self.store.state().last_block
 	}
 
-	/// Relays one justification. `Ok` also when it was skipped.
-	pub async fn handle(&mut self, j: Justification) -> Result<(), Fatal> {
+	/// Relays one justification: [`Handled::Done`] also when it was skipped, [`Handled::Retry`]
+	/// when the node connection dropped before it could be handled.
+	pub async fn handle(&mut self, j: Justification) -> Result<Handled, Fatal> {
 		let d = match node::decode_justification(&j.proof) {
 			Ok(d) => d,
 			Err(e) => {
 				tracing::warn!(block = j.block, error = %e, "justification does not decode; skipped");
-				return Ok(());
+				return Ok(Handled::Done);
 			},
 		};
 		// The source delivers blocks in increasing order; this keeps the relay (and the sink) from
 		// ever going back to an older commitment or validator set even if that changed. The set id
 		// floor is the stored one, so it holds across restarts (a backfill may replay a skipped
 		// justification of a set older than the one the sink has).
-		let installed_set = self.store.state().set_id;
-		if d.block <= self.last_block() || installed_set.is_some_and(|id| d.set_id < id) {
+		let installed_set_id = self.store.state().set_id;
+		if d.block <= self.last_block() || installed_set_id.is_some_and(|id| d.set_id < id) {
 			tracing::warn!(
 				block = d.block,
 				set_id = d.set_id,
 				last_block = self.last_block(),
-				?installed_set,
+				?installed_set_id,
 				"older than what was relayed; skipped"
 			);
-			return Ok(());
+			return Ok(Handled::Done);
 		}
-		if !self.use_set_of(&j, &d).await? {
-			return Ok(());
+		match self.use_set_of(&j, &d).await? {
+			SetReady::Yes => {},
+			SetReady::Skip => return Ok(Handled::Done),
+			SetReady::Retry => return Ok(Handled::Retry(j)),
 		}
-		// `use_set_of` returned true, so `active` is set; the `else` cannot happen.
-		let Some(active) = &self.active else { return Ok(()) };
+		// `use_set_of` returned `Yes`, so `active` is set; the `else` cannot happen.
+		let Some(active) = &self.active else { return Ok(Handled::Done) };
 		if let Err(e) = d.check_against(&active.set) {
 			tracing::warn!(block = d.block, error = %e, "justification does not match its validator set; skipped");
-			return Ok(());
+			return Ok(Handled::Done);
 		}
 
-		let aggregate = match bls::aggregate(&active.keys, &d.signatures, &d.commitment) {
+		let aggregate = match bls::aggregate(&active.keys, &d.signatures, &d.signed_commitment) {
 			Ok(a) => a,
 			Err(e) => {
 				tracing::warn!(block = d.block, error = %e, "aggregate signature rejected; skipped");
-				return Ok(());
+				return Ok(Handled::Done);
 			},
 		};
 		// Proving takes 60–90 ms of CPU in a release build (more in debug): keep it off the async workers.
@@ -143,14 +168,14 @@ impl<S: Sink> Relay<S> {
 			Err(e) => {
 				// The aggregate checked out, so this is a bug (or a setup problem), not bad data.
 				tracing::error!(block = d.block, error = %e, "proving failed; skipped");
-				return Ok(());
+				return Ok(Handled::Done);
 			},
 		};
 		let prove_ms = started.elapsed().as_millis();
 
 		let payload = RelayPayload {
 			block: d.block,
-			commitment: d.commitment.to_vec(),
+			signed_commitment: d.signed_commitment.to_vec(),
 			public_input: proof.public_input,
 			proof: proof.proof,
 			apk_g2: aggregate.apk_g2.to_vec(),
@@ -166,11 +191,10 @@ impl<S: Sink> Relay<S> {
 			outcome => outcome,
 		};
 		// Recorded first: the store caps a rejection reason, and the log shows the capped copy.
-		self.store.record(d.block, outcome)?;
-		let outcome = self.store.state().recent.last().map(|s| &s.outcome);
+		let outcome = self.store.record(d.block, outcome)?;
 		let signers = aggregate.bitmask.iter().filter(|b| **b).count();
-		match outcome {
-			Some(Outcome::Rejected { reason }) => {
+		match &outcome {
+			Outcome::Rejected { reason } => {
 				tracing::warn!(block = d.block, set_id = d.set_id, %reason, "sink rejected the commitment")
 			},
 			_ => tracing::info!(
@@ -183,35 +207,37 @@ impl<S: Sink> Relay<S> {
 				"commitment relayed"
 			),
 		}
-		Ok(())
+		Ok(Handled::Done)
 	}
 
-	/// Makes the validator set that signed `d` the active one. `Ok(false)` if the justification
-	/// has to be skipped (the lookup failed or the keys are unusable).
-	async fn use_set_of(&mut self, j: &Justification, d: &Decoded) -> Result<bool, Fatal> {
+	/// Makes the validator set that signed `d` the active one. [`SetReady::Skip`] if the
+	/// justification has to be skipped (the node has no such set, or the keys are unusable),
+	/// [`SetReady::Retry`] if the node connection dropped during the lookup.
+	async fn use_set_of(
+		&mut self,
+		j: &Justification,
+		d: &DecodedJustification,
+	) -> Result<SetReady, Fatal> {
 		if self.active.as_ref().is_some_and(|a| a.set.id == d.set_id) {
-			return Ok(true);
+			return Ok(SetReady::Yes);
 		}
 		let set = match self.node.validator_set(j.hash, d.set_id).await {
 			Ok(set) => set,
+			Err(e) if e.is_transport() => {
+				tracing::warn!(block = d.block, set_id = d.set_id, error = %e, "validator set lookup interrupted; will retry");
+				return Ok(SetReady::Retry);
+			},
 			Err(e) => {
 				tracing::warn!(block = d.block, set_id = d.set_id, error = %e, "validator set lookup failed; skipped");
-				return Ok(false);
+				return Ok(SetReady::Skip);
 			},
 		};
-		let keys = match set_keys(&set) {
-			Ok(keys) => keys,
-			Err(e) => {
-				tracing::warn!(set_id = set.id, error = %e, "validator set has an unusable key; skipped");
-				return Ok(false);
-			},
-		};
-		let pk_g1s: Vec<_> = keys.iter().map(Key::pk_g1).collect();
-		let hash = apk::keyset_hash(&pk_g1s);
 
-		// A session rollover: a new set id, the same keys in the same order. The sink binds a
-		// keyset to its set id, so the same commitment is installed again under the new id.
-		if let Some(mut active) = self.active.take_if(|a| a.keyset.hash == hash) {
+		// A session rollover: a new set id, the same paired keys in the same order. The sink binds
+		// a keyset to its set id, so the same commitment is installed again under the new id. The
+		// whole paired keys are compared, not the keyset hash (pk_G1 only), so a change in any
+		// pk_G2 is a new set and `keys` is rebuilt.
+		if let Some(mut active) = self.active.take_if(|a| a.set.validators == set.validators) {
 			tracing::info!(
 				from = active.set.id,
 				to = set.id,
@@ -224,9 +250,17 @@ impl<S: Sink> Relay<S> {
 			}
 			self.active = Some(active);
 			installed?;
-			return Ok(true);
+			return Ok(SetReady::Yes);
 		}
 
+		let keys = match set_keys(&set) {
+			Ok(keys) => keys,
+			Err(e) => {
+				tracing::warn!(set_id = set.id, error = %e, "validator set has an unusable key; skipped");
+				return Ok(SetReady::Skip);
+			},
+		};
+		let pk_g1s: Vec<_> = keys.iter().map(Key::pk_g1).collect();
 		// Committing interpolates and commits to the keys: CPU work, kept off the async workers.
 		let keyset = match tokio::task::block_in_place(|| Keyset::new(&self.setup, &pk_g1s)) {
 			Ok(keyset) => keyset,
@@ -235,7 +269,7 @@ impl<S: Sink> Relay<S> {
 			},
 			Err(e) => {
 				tracing::warn!(set_id = set.id, error = %e, "cannot commit to the validator set; skipped");
-				return Ok(false);
+				return Ok(SetReady::Skip);
 			},
 		};
 		// Trusted in this PoC (see the module docs): the verifier key once per run, then the
@@ -258,7 +292,7 @@ impl<S: Sink> Relay<S> {
 		}
 		self.install_keyset(set.id, &keyset, keys.len()).await?;
 		self.active = Some(Active { set, keys, keyset });
-		Ok(true)
+		Ok(SetReady::Yes)
 	}
 
 	/// Installs `keyset`'s commitment on the sink for set `set_id`. Trusted in this PoC (see the

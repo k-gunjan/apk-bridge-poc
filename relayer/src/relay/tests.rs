@@ -4,7 +4,14 @@
 //! recording sink. Every submitted payload is checked independently with `apk::verify` and
 //! `bls::verify_aggregate`.
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+	collections::HashMap,
+	sync::{
+		Arc,
+		atomic::{AtomicUsize, Ordering},
+	},
+	time::Duration,
+};
 
 use codec::{Decode, Encode};
 use serde_json::{Value, json};
@@ -55,8 +62,8 @@ impl RecordingSink {
 		(
 			Self {
 				calls,
-				verifier_key_answer: Outcome::Verified,
-				keyset_answer: Outcome::Verified,
+				verifier_key_answer: Outcome::Success,
+				keyset_answer: Outcome::Success,
 				submit_answer: Outcome::Verified,
 				unreachable: false,
 			},
@@ -119,12 +126,12 @@ fn assert_verifies(setup: &Setup, commitment: &[u8], p: &RelayPayload) {
 	let asig: [u8; 48] = p.asig_g1.as_slice().try_into().unwrap();
 	let apk_g2: [u8; 96] = p.apk_g2.as_slice().try_into().unwrap();
 	assert_eq!(
-		bls::verify_aggregate(&p.commitment, &asig, &apk_g1, &apk_g2),
+		bls::verify_aggregate(&p.signed_commitment, &asig, &apk_g1, &apk_g2),
 		Ok(true),
 		"#{}",
 		p.block
 	);
-	assert_eq!(p.commitment[36..40], p.block.to_le_bytes());
+	assert_eq!(p.signed_commitment[36..40], p.block.to_le_bytes());
 }
 
 // --------------------------------------------------------------------------- the node
@@ -180,6 +187,33 @@ fn node_builder(
 			let set = Some(sets_at(n2(&h))).encode();
 			async move { Json(format!("0x{}", hex::encode(set))) }
 		})
+}
+
+/// [`node_builder`] whose `BeefyApi_validator_set` call drops the connection the first `drops`
+/// times, then answers `keys` as set `set_id`.
+fn node_dropping_lookups(
+	keys: Vec<[u8; 177]>,
+	set_id: u64,
+	drops: usize,
+	head: u32,
+) -> MockRpcClientBuilder {
+	let left = Arc::new(AtomicUsize::new(drops));
+	let set = Some((keys.clone(), set_id)).encode();
+	node_builder(HashMap::new(), move |_| (keys.clone(), set_id), head).method_handler(
+		"state_call",
+		move |_| {
+			let drop = left.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+			let set = format!("0x{}", hex::encode(&set));
+			async move {
+				if drop.is_ok() {
+					return Err(subxt_rpcs::Error::DisconnectedWillReconnect(
+						"node restarted".into(),
+					));
+				}
+				Ok(Json(set))
+			}
+		},
+	)
 }
 
 fn node(builder: MockRpcClientBuilder) -> NodeClient {
@@ -424,6 +458,61 @@ async fn keyset_change_installs_the_new_keyset_first() {
 	));
 }
 
+/// A new set id whose pk_G1 keys are unchanged but one pk_G2 differs is a new set, not a rollover:
+/// the keys are rebuilt, so the stale pk_G2 is not used. (A's signatures do not match the new
+/// pk_G2, so #26's aggregate fails and it is skipped; with the stale keys it would pass.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pk_g2_change_is_a_new_set_not_a_rollover() {
+	let (a, b) = (pairs("A", 5), pairs("B", 1));
+	let ka = keys_of(&a);
+	let mut changed = ka.clone();
+	changed[0][33 + 48..].copy_from_slice(&keys_of(&b)[0][33 + 48..]);
+	let k2 = changed.clone();
+	let builder = node_builder(
+		HashMap::new(),
+		move |n| if n <= 18 { (ka.clone(), 1) } else { (k2.clone(), 2) },
+		26,
+	);
+	let (sink, mut calls) = RecordingSink::new();
+	let (_dir, store) = store();
+	let mut relay = Relay::new(node(builder), sink, setup(), store);
+	relay.handle(signed(10, 1, &a)).await.unwrap();
+	relay.handle(signed(26, 2, &a)).await.unwrap();
+
+	assert_eq!(shape(&drain(&mut calls)), ["vk", "keyset 1", "10", "keyset 2"]);
+	let active = relay.active.as_ref().unwrap();
+	assert_eq!(active.set.id, 2);
+	assert_eq!(active.keys[0].pk_g2().as_slice(), &changed[0][33 + 48..], "keys rebuilt");
+}
+
+/// A validator set lookup cut short by a dropped node connection hands the justification back
+/// instead of skipping it, and nothing is sent or recorded; handed in again, it is relayed. A set
+/// the node does not have (another id at that block) is skipped for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_lookup_is_handed_back_not_skipped() {
+	let a = pairs("A", 5);
+	let (sink, mut calls) = RecordingSink::new();
+	let (_dir, store_a) = store();
+	let mut relay =
+		Relay::new(node(node_dropping_lookups(keys_of(&a), 1, 1, 10)), sink, setup(), store_a);
+	let Handled::Retry(j) = relay.handle(signed(10, 1, &a)).await.unwrap() else {
+		panic!("not handed back")
+	};
+	assert_eq!(j.block, 10);
+	assert!(drain(&mut calls).is_empty(), "nothing sent");
+	assert_eq!(relay.last_block(), 0, "nothing recorded");
+	assert!(matches!(relay.handle(j).await.unwrap(), Handled::Done));
+	assert_eq!(shape(&drain(&mut calls)), ["vk", "keyset 1", "10"]);
+
+	let ka = keys_of(&a);
+	let other_set = node(node_builder(HashMap::new(), move |_| (ka.clone(), 2), 10));
+	let (sink, mut calls) = RecordingSink::new();
+	let (_dir, store_b) = store();
+	let mut relay = Relay::new(other_set, sink, setup(), store_b);
+	assert!(matches!(relay.handle(signed(10, 1, &a)).await.unwrap(), Handled::Done));
+	assert!(drain(&mut calls).is_empty(), "skipped");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_keyset_too_large_for_the_setup_is_fatal() {
 	let big = pairs("Big", 11);
@@ -540,6 +629,36 @@ async fn a_refused_rollover_is_fatal_and_keeps_the_old_set() {
 	assert_eq!(relay.active.as_ref().map(|a| a.set.id), Some(1));
 }
 
+/// An answer the call cannot have is off-protocol and fatal: `verified` to the verifier key,
+/// `accepted` to a keyset, `success` to a submission.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_the_call_cannot_have_is_fatal() {
+	let a = pairs("A", 5);
+	let keys = keys_of(&a);
+	let make =
+		|keys: Vec<[u8; 177]>| node(node_builder(HashMap::new(), move |_| (keys.clone(), 1), 10));
+	let ok = || (Outcome::Success, Outcome::Success, Outcome::Verified);
+	// (verifier key, keyset, submission) answers, and the call the relay should name.
+	let cases = [
+		((Outcome::Verified, ok().1, ok().2), "the verifier key"),
+		((ok().0, Outcome::Accepted, ok().2), "the keyset commitment"),
+		((ok().0, ok().1, Outcome::Success), "a submission"),
+	];
+	for ((verifier_key, keyset, submit), expected) in cases {
+		let (mut sink, _calls) = RecordingSink::new();
+		(sink.verifier_key_answer, sink.keyset_answer, sink.submit_answer) =
+			(verifier_key, keyset, submit);
+		let (_dir, store) = store();
+		let mut relay = Relay::new(make(keys.clone()), sink, setup(), store);
+		let r = relay.handle(signed(10, 1, &a)).await;
+		assert!(
+			matches!(&r, Err(Fatal::UnexpectedOutcome { call, .. }) if *call == expected),
+			"{expected}: {r:?}"
+		);
+		assert_eq!(relay.last_block(), 0, "nothing recorded");
+	}
+}
+
 /// A rejected submission is recorded and the relay moves on: resubmitting it would be rejected
 /// again.
 #[tokio::test(flavor = "multi_thread")]
@@ -615,6 +734,35 @@ async fn supervisor_relays_stops_on_cancel_and_resumes() {
 	cancel.cancel();
 	assert!(tokio::time::timeout(Duration::from_secs(5), run).await.unwrap().unwrap().is_ok());
 	assert!(drain(&mut calls).is_empty(), "nothing relayed twice");
+}
+
+/// A justification the relay hands back (the node connection dropped during its validator set
+/// lookup) is retried by the supervisor after its backoff (1 s) and relayed, not lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn supervisor_retries_a_handed_back_justification() {
+	let a = pairs("A", 5);
+	let item = Ok(Json(format!("0x{}", hex::encode(&signed(10, 1, &a).proof))));
+	let (_keep_open, live_rx) = mpsc::channel::<Result<Json<String>, subxt_rpcs::Error>>(1);
+	let builder = node_dropping_lookups(keys_of(&a), 1, 1, 10)
+		.subscription_handler_once("beefy_subscribeJustifications", move |_, _| async move {
+			AndThen(vec![item], live_rx)
+		});
+	let (sink, mut calls) = RecordingSink::new();
+	let (_dir, store) = store();
+	let client = node(builder);
+	let relay = Relay::new(client.clone(), sink, setup(), store);
+	let cancel = CancellationToken::new();
+	let run = tokio::spawn(supervisor::run(client, relay, 1000, cancel.clone()));
+
+	let mut seen = Vec::new();
+	while !seen.iter().any(|c| matches!(c, Call::Submit(_))) {
+		seen.push(
+			tokio::time::timeout(Duration::from_secs(30), calls.recv()).await.unwrap().unwrap(),
+		);
+	}
+	assert_eq!(shape(&seen), ["vk", "keyset 1", "10"]);
+	cancel.cancel();
+	assert!(tokio::time::timeout(Duration::from_secs(5), run).await.unwrap().unwrap().is_ok());
 }
 
 /// A fatal error inside the relay stops the run with that error.

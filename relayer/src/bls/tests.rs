@@ -609,3 +609,66 @@ fn arkworks_04_stays_in_bls() {
 		}
 	}
 }
+
+/// The captured t vector (`fixtures/aggregate-t-vector.json`): justification 0 of the fixture
+/// aggregates to its points and `H(m)` matches; `t` is recomputed independently of w3f-bls
+/// (arkworks 0.4 `DefaultFieldHasher<Sha256>`, empty DST), and the pairing equation, also computed
+/// with arkworks directly, holds with that `t`.
+#[test]
+fn t_vector() {
+	use ark_bls12_381_04::{Bls12_381, G1Projective, G2Projective};
+	use ark_ec_04::pairing::Pairing;
+	use ark_ff_04::field_hashers::{DefaultFieldHasher, HashToField};
+
+	let read = |name: &str| -> serde_json::Value {
+		let path = format!("{}/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+		serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+	};
+	let unhex =
+		|v: &serde_json::Value| hex::decode(v.as_str().unwrap().trim_start_matches("0x")).unwrap();
+	let v = read("aggregate-t-vector.json");
+	let j = &read("beefy-justifications.json")["justifications"][0];
+	assert_eq!(v["block"], j["block"]);
+
+	// The vector's points are what `aggregate` makes of justification 0.
+	let d = crate::node::decode_justification(&unhex(&j["justification"])).unwrap();
+	let keys: Vec<Key> = j["validator_set"]["validators"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|k| Key::from_paired(&unhex(k)).unwrap())
+		.collect();
+	let a = aggregate(&keys, &d.signatures, &d.signed_commitment).unwrap();
+	let message = unhex(&v["encoded_commitment"]);
+	assert_eq!(d.signed_commitment.as_slice(), message.as_slice());
+	let bitmask: Vec<bool> =
+		v["bitmask"].as_array().unwrap().iter().map(|b| b.as_bool().unwrap()).collect();
+	assert_eq!(a.bitmask, bitmask);
+	assert_eq!(a.asig_g1.to_vec(), unhex(&v["asig_g1"]));
+	assert_eq!(a.apk_g1.to_vec(), unhex(&v["apk_g1"]));
+	assert_eq!(a.apk_g2.to_vec(), unhex(&v["apk_g2"]));
+
+	// H(m), the hash input and t.
+	let h = hash_to_g1(&message);
+	assert_eq!(h.to_vec(), unhex(&v["h"]));
+	let input = [&h[..], &a.apk_g2, &a.apk_g1, &a.asig_g1].concat();
+	assert_eq!(input, unhex(&v["hash_input"]));
+	let t: Fr =
+		<DefaultFieldHasher<Sha256> as HashToField<Fr>>::new(&[]).hash_to_field(&input, 1)[0];
+	let mut t_le = Vec::new();
+	t.serialize_compressed(&mut t_le).unwrap();
+	assert_eq!(t_le, unhex(&v["t_le"]));
+	assert_eq!(t_le.iter().rev().copied().collect::<Vec<_>>(), unhex(&v["t_be"]));
+	assert_eq!(t.to_string(), v["t_decimal"].as_str().unwrap());
+
+	// e(asig + t·apk_G1, g2) == e(H(m) + t·g1, apk_G2), and w3f-bls agrees.
+	let g1 = |b: &[u8]| G1Affine::deserialize_compressed(b).unwrap();
+	let g2 = |b: &[u8]| G2Affine::deserialize_compressed(b).unwrap();
+	let lhs_g1: G1Projective = g1(&a.asig_g1) + g1(&a.apk_g1) * t;
+	let rhs_g1: G1Projective = g1(&h) + G1Affine::generator() * t;
+	assert_eq!(
+		Bls12_381::pairing(lhs_g1, G2Affine::generator()),
+		Bls12_381::pairing(rhs_g1, G2Projective::from(g2(&a.apk_g2)))
+	);
+	assert_eq!(verify_aggregate(&message, &a.asig_g1, &a.apk_g1, &a.apk_g2), Ok(true));
+}

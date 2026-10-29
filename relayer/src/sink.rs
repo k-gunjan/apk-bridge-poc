@@ -19,12 +19,14 @@
 //! Wire format (JSON-RPC over WebSocket; all bytes are `0x` hex strings):
 //! - `apk_setVerifierKey(["0x…"])` → `{"outcome": "success"}` or
 //!   `{"outcome": "rejected", "reason": "…"}`;
-//! - `apk_setKeysetCommitment([setId, "0x…"])` → the same. The sink holds the latest keyset; a
-//!   commitment verifies only if it names that keyset's set id, and set ids only grow;
-//! - `apk_submit([{"block", "commitment", "publicInput", "proof", "apkG2", "asigG1"}])` →
+//! - `apk_setKeysetCommitment([setId, "0x…"])` → the same. The sink holds only the latest
+//!   keyset: a signed commitment verifies only if it names that keyset's set id (any other id is
+//!   rejected), and set ids only grow;
+//! - `apk_submit([{"block", "signedCommitment", "publicInput", "proof", "apkG2", "asigG1"}])` →
 //!   `{"outcome": "verified" | "accepted"}` or `{"outcome": "rejected", "reason": "…"}`;
 //! - `apk_status([])` → `{"setId": n | null, "keysetSize": n | null, "lastBlock": n | null}`;
-//! - `apk_getCommitment([])` → `null` or `{"block", "setId", "commitment"}`, the latest verified.
+//! - `apk_getCommitment([])` → `null` or `{"block", "setId", "signedCommitment"}`, the latest
+//!   verified.
 //!
 //! # Trusted set-up of the verifier (proof of concept only)
 //!
@@ -65,11 +67,13 @@ pub const GET_COMMITMENT: &str = "apk_getCommitment";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RelayPayload {
-	/// The block the commitment finalizes (also inside `commitment`; a verifier checks they agree).
+	/// The block the signed commitment finalizes (also inside `signed_commitment`; a verifier
+	/// checks they agree).
 	pub block: u32,
-	/// The 48-byte SCALE commitment the validators signed.
+	/// The 48-byte SCALE BEEFY `Commitment` the validators signed: the message, without the
+	/// signatures.
 	#[serde(with = "hex_bytes")]
-	pub commitment: Vec<u8>,
+	pub signed_commitment: Vec<u8>,
 	/// The APK proof's public input: apk_G1 and the signer bitmask (arkworks compressed).
 	#[serde(with = "hex_bytes")]
 	pub public_input: Vec<u8>,
@@ -122,9 +126,9 @@ pub struct VerifiedCommitment {
 	pub block: u32,
 	/// The validator set that signed it (the keyset installed for this set id).
 	pub set_id: u64,
-	/// The 48-byte SCALE commitment the validators signed (it carries the MMR root).
+	/// The 48-byte SCALE BEEFY `Commitment` the validators signed (it carries the MMR root).
 	#[serde(with = "hex_bytes")]
-	pub commitment: Vec<u8>,
+	pub signed_commitment: Vec<u8>,
 }
 
 /// Errors talking to a sink. An [`Outcome::Rejected`] is an answer, not an error.
@@ -150,8 +154,9 @@ pub trait Sink {
 	) -> impl Future<Output = Result<Outcome, Error>> + Send;
 
 	/// Installs the keyset commitment of validator set `set_id`, the set that signs from now on.
-	/// A sink accepts set ids that only grow, and checks each commitment against the keyset of the
-	/// set id it names.
+	/// A sink accepts set ids that only grow and holds only the latest keyset, so a submitted
+	/// signed commitment verifies only if it names that keyset's set id; one naming any other set
+	/// id is rejected.
 	///
 	/// PoC: set on the relayer's word. In production the initial one is set by an on-chain
 	/// referendum, and each later one is accepted only with an APK proof (like a BEEFY
@@ -264,7 +269,7 @@ mod tests {
 	fn payload() -> RelayPayload {
 		RelayPayload {
 			block: 7,
-			commitment: vec![1; 48],
+			signed_commitment: vec![1; 48],
 			public_input: vec![2; 72],
 			proof: vec![3; 773],
 			apk_g2: vec![4; 96],

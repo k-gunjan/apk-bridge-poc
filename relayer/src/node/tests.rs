@@ -47,7 +47,7 @@ fn justification(block: u32, set_id: u64) -> Vec<u8> {
 	justification_with(commitment(block, set_id), &[true, true, false, true, true])
 }
 
-fn signers(d: &Decoded) -> Vec<bool> {
+fn signers(d: &DecodedJustification) -> Vec<bool> {
 	d.signatures.iter().map(Option::is_some).collect()
 }
 
@@ -56,7 +56,7 @@ fn synthetic_round_trip() {
 	let bytes = justification(42, 7);
 	let d = decode_justification(&bytes).unwrap();
 	assert_eq!((d.block, d.set_id), (42, 7));
-	assert_eq!(d.commitment[..], commitment(42, 7).encode()[..]);
+	assert_eq!(d.signed_commitment[..], commitment(42, 7).encode()[..]);
 	assert_eq!(signers(&d), vec![true, true, false, true, true]);
 	assert_eq!(d.signatures[3], Some([4u8; PAIRED_SIG_LEN]));
 	assert_eq!(justification_block(&bytes).unwrap(), 42);
@@ -170,11 +170,11 @@ fn decodes_captured_justifications() {
 		assert_eq!(d.set_id, j["set_id"].as_u64().unwrap());
 
 		// The signed message: the 48 bytes inside the proof, laid out as documented.
-		assert_eq!(d.commitment[..], proof[1..1 + COMMITMENT_LEN]);
-		assert_eq!(d.commitment[..], unhex(&j["encoded_commitment"])[..]);
-		assert_eq!(d.commitment[..4], [0x04, b'm', b'h', 0x80]);
-		assert_eq!(d.commitment[36..40], d.block.to_le_bytes());
-		assert_eq!(d.commitment[40..48], d.set_id.to_le_bytes());
+		assert_eq!(d.signed_commitment[..], proof[1..1 + COMMITMENT_LEN]);
+		assert_eq!(d.signed_commitment[..], unhex(&j["encoded_commitment"])[..]);
+		assert_eq!(d.signed_commitment[..4], [0x04, b'm', b'h', 0x80]);
+		assert_eq!(d.signed_commitment[36..40], d.block.to_le_bytes());
+		assert_eq!(d.signed_commitment[40..48], d.set_id.to_le_bytes());
 
 		let recorded: Vec<bool> =
 			j["signers"].as_array().unwrap().iter().map(|b| b.as_bool().unwrap()).collect();
@@ -195,8 +195,15 @@ fn decodes_captured_justifications() {
 			let Some(sig) = sig else { continue };
 			let id = |k: &[u8]| ecdsa_bls_crypto::AuthorityId::decode(&mut &k[..]).unwrap();
 			let s = ecdsa_bls_crypto::Signature::decode(&mut &sig[..]).unwrap();
-			assert!(BeefyAuthorityId::verify(&id(&keys[i]), &s, &d.commitment), "signature {i}");
-			assert!(!BeefyAuthorityId::verify(&id(&keys[(i + 1) % keys.len()]), &s, &d.commitment));
+			assert!(
+				BeefyAuthorityId::verify(&id(&keys[i]), &s, &d.signed_commitment),
+				"signature {i}"
+			);
+			assert!(!BeefyAuthorityId::verify(
+				&id(&keys[(i + 1) % keys.len()]),
+				&s,
+				&d.signed_commitment
+			));
 			signed += 1;
 		}
 		assert!(signed >= 4, "the BEEFY threshold for 5 validators is 4");
@@ -475,7 +482,18 @@ async fn backfill_is_capped() {
 	let (mut rx, cancel, task) = spawn(builder, 0, 10, fast_backoff());
 	assert_eq!(recv(&mut rx).await, (95, Origin::Backfill));
 	assert_quiet(&mut rx).await;
-	assert_eq!(counters.get("chain_getBlock"), 11, "only #90..=#100 scanned");
+	assert_eq!(counters.get("chain_getBlock"), 10, "exactly the last 10 blocks: #91..=#100");
+	stop(cancel, task).await;
+}
+
+#[tokio::test]
+async fn backfill_cap_of_zero_scans_nothing() {
+	let (builder, counters) = chain(HashMap::from([(100, justification(100, 1))]), vec![100]);
+	let (_keep_open, live_rx) = mpsc::channel::<Item>(1);
+	let builder = builder.subscription_handler_once(SUBSCRIBE, move |_, _| async move { live_rx });
+	let (mut rx, cancel, task) = spawn(builder, 0, 0, fast_backoff());
+	assert_quiet(&mut rx).await;
+	assert_eq!(counters.get("chain_getBlock"), 0);
 	stop(cancel, task).await;
 }
 
@@ -601,9 +619,10 @@ async fn returns_when_receiver_is_dropped() {
 
 // ----------------------------------------------------------------- validator set and startup
 
-/// `validator_set` asks the block, then its parent when the block already has the next set.
+/// `validator_set` asks the block itself, never its parent: a set the block's state does not hold
+/// is a mismatch.
 #[tokio::test]
-async fn validator_set_with_parent_fallback() {
+async fn validator_set_is_read_at_the_block_only() {
 	let set = |id: u64| {
 		Some(
 			sp_consensus_beefy::ValidatorSet::<ecdsa_bls_crypto::AuthorityId>::new(
@@ -625,9 +644,10 @@ async fn validator_set_with_parent_fallback() {
 	});
 	let c = client(builder);
 	assert_eq!(c.validator_set(hash(20), 3).await.unwrap().id, 3);
-	assert_eq!(c.validator_set(hash(20), 2).await.unwrap().id, 2, "from the parent");
+	assert_eq!(c.validator_set(hash(19), 2).await.unwrap().id, 2);
+	// The parent's set 2 is not looked for.
 	assert!(matches!(
-		c.validator_set(hash(20), 7).await,
-		Err(Error::SetIdMismatch { expected: 7, at_block: 3, at_parent: 2, .. })
+		c.validator_set(hash(20), 2).await,
+		Err(Error::SetIdMismatch { expected: 2, found: 3, .. })
 	));
 }
