@@ -391,7 +391,7 @@ async fn assert_quiet(rx: &mut mpsc::Receiver<Justification>) {
 
 fn spawn(
 	builder: MockRpcClientBuilder,
-	high_water: u32,
+	last_forwarded: u32,
 	max_backfill: u32,
 	backoff: Backoff,
 ) -> (mpsc::Receiver<Justification>, CancellationToken, tokio::task::JoinHandle<()>) {
@@ -399,7 +399,7 @@ fn spawn(
 	let cancel = CancellationToken::new();
 	let task = tokio::spawn(run_source(
 		client(builder),
-		high_water,
+		last_forwarded,
 		max_backfill,
 		tx,
 		cancel.clone(),
@@ -459,7 +459,7 @@ async fn disconnect_resubscribes_backfills_and_dedupes() {
 }
 
 #[tokio::test]
-async fn high_water_drops_old_and_out_of_order_items() {
+async fn last_forwarded_drops_old_and_out_of_order_items() {
 	let (builder, counters) = chain(HashMap::new(), vec![12]);
 	let (_keep_open, live_rx) = mpsc::channel::<Item>(4);
 	let builder = builder.subscription_handler_once(SUBSCRIBE, move |_, _| async move {

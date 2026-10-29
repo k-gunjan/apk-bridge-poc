@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The light client: the sink the relayer submits to in this proof of concept. It verifies each
-//! relayed BEEFY commitment the way an on-chain verifier would, and keeps the latest verified one.
+//! relayed BEEFY signed commitment the way an on-chain verifier would, and keeps the latest
+//! verified one.
 //!
 //! ```bash
 //! cargo run --release --example rust-light-client -- --listen 127.0.0.1:9955
@@ -22,11 +23,11 @@
 //! # What `apk_submit` checks (cheapest first)
 //!
 //! 1. A verifier key and a keyset commitment are installed.
-//! 2. The commitment is 48 canonical SCALE bytes with one `"mh"` MMR root, for `block`.
+//! 2. The signed commitment is 48 canonical SCALE bytes with one `"mh"` MMR root, for `block`.
 //! 3. It is newer than the latest verified one, and its validator set id is the installed keyset's.
 //! 4. The public input's bitmask has one bit per validator, and at least BEEFY's threshold are set.
 //! 5. The aggregate signature: `e(asig + t·apk_G1, g2) == e(H(m) + t·g1, apk_G2)`, with `H(m)`
-//!    computed here from the commitment, never taken from the payload.
+//!    computed here from the signed commitment, never taken from the payload.
 //! 6. The APK proof that `apk_G1` (the same point as in 5) is the sum of the keys the bitmask
 //!    selects from the installed keyset commitment.
 //!
@@ -71,10 +72,10 @@ use jsonrpsee::{
 };
 use tokio::sync::{mpsc, oneshot, watch};
 
-/// Verifies relayed BEEFY commitments (APK proof + aggregate BLS signature).
+/// Verifies relayed BEEFY signed commitments (APK proof + aggregate BLS signature).
 #[derive(Parser, Debug)]
 #[command(
-	about = "Light client: verifies relayed BEEFY commitments (aggregate BLS signature + APK proof)"
+	about = "Light client: verifies relayed BEEFY signed commitments (aggregate BLS signature + APK proof)"
 )]
 struct Args {
 	/// Address of the JSON-RPC (WebSocket and HTTP) server.
@@ -100,7 +101,7 @@ async fn main() -> std::process::ExitCode {
 	let (addr, server, mut owner) = match start(args.listen).await {
 		Ok(started) => started,
 		Err(e) => {
-			tracing::error!("cannot start the server on {}: {e}", args.listen);
+			tracing::error!(listen = %args.listen, error = %e, "cannot start the server");
 			return std::process::ExitCode::FAILURE;
 		},
 	};
@@ -132,7 +133,7 @@ struct State {
 	verifier_key: Option<Vec<u8>>,
 	/// The keyset commitment of the validator set that signs.
 	keyset: Option<Keyset>,
-	/// The latest verified commitment.
+	/// The latest verified signed commitment.
 	latest: Option<VerifiedCommitment>,
 }
 
@@ -213,6 +214,7 @@ impl State {
 	}
 
 	/// The bridge check, cheapest first (see the crate docs). `Err` is the rejection reason.
+	/// `Ok` carries the decoded signed commitment.
 	fn verify(&self, p: &RelayPayload) -> Result<node::CommitmentInfo, String> {
 		let vk = self.verifier_key.as_deref().ok_or("no verifier key installed")?;
 		let keyset = self.keyset.as_ref().ok_or("no keyset commitment installed")?;
@@ -222,7 +224,7 @@ impl State {
 			.map_err(|e| format!("signed commitment: {e}"))?;
 		if info.block != p.block {
 			return Err(format!(
-				"payload says #{} but the commitment is for #{}",
+				"payload says #{} but the signed commitment is for #{}",
 				p.block, info.block
 			));
 		}
@@ -287,21 +289,51 @@ fn owner(mut requests: mpsc::Receiver<Request>, snapshots: watch::Sender<Snapsho
 		match request {
 			Request::SetVerifierKey(key, reply) => {
 				let outcome = state.set_verifier_key(key);
-				tracing::info!(?outcome, "verifier key");
+				match &outcome {
+					Outcome::Rejected { reason } => {
+						tracing::warn!(%reason, "verifier key installation failed")
+					},
+					_ => tracing::info!("verifier key installed"),
+				}
 				commit(&state, &snapshots, reply, outcome);
 			},
 			Request::SetKeysetCommitment(set_id, commitment, reply) => {
 				let outcome = state.set_keyset_commitment(set_id, commitment);
-				let size = state.keyset.as_ref().map(|k| k.size);
-				tracing::info!(set_id, ?outcome, ?size, "keyset commitment");
+				match (&outcome, &state.keyset) {
+					(Outcome::Rejected { reason }, _) => {
+						tracing::warn!(set_id, %reason, "keyset commitment installation failed")
+					},
+					// Installed, so `keyset` is the one just set.
+					(_, Some(k)) => tracing::info!(
+						set_id,
+						validator_count = k.size,
+						"keyset commitment installed"
+					),
+					(_, None) => tracing::info!(set_id, "keyset commitment installed"),
+				}
 				commit(&state, &snapshots, reply, outcome);
 			},
 			Request::Submit(payload, reply) => {
 				let block = payload.block;
+				// For the log only; a public input that does not decode is rejected by `submit`.
+				let signers = apk::public_input_parts(&payload.public_input)
+					.map_or(0, |(_, bitmask)| bitmask.iter().filter(|b| **b).count());
 				let outcome = state.submit(*payload);
 				match &outcome {
-					Outcome::Rejected { reason } => tracing::warn!(block, %reason, "rejected"),
-					_ => tracing::info!(block, "verified"),
+					Outcome::Rejected { reason } => {
+						tracing::warn!(block, %reason, "bridge message received; rejected")
+					},
+					_ => {
+						// Verified, so `latest` and `keyset` are set: the set that signed it.
+						let set_id = state.latest.as_ref().map_or(0, |l| l.set_id);
+						let n = state.keyset.as_ref().map_or(0, |k| k.size);
+						tracing::info!(
+							block,
+							set_id,
+							signers = %format!("{signers}/{n}"),
+							"bridge message received; APK proof verified"
+						)
+					},
 				}
 				commit(&state, &snapshots, reply, outcome);
 			},

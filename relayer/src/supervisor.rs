@@ -57,7 +57,8 @@ pub async fn run<S: Sink>(
 	));
 
 	let result = loop {
-		// The cancellation is only checked between justifications: one in hand is finished.
+		// The cancellation is checked between justifications and during a retry's backoff, never
+		// while one is being handled: that one is finished first.
 		let next = tokio::select! {
 			biased;
 			_ = cancel.cancelled() => break Ok(()),
@@ -81,6 +82,10 @@ pub async fn run<S: Sink>(
 	if let Err(e) = source.await {
 		tracing::error!(error = %e, "BEEFY source task failed");
 	}
+	tracing::info!(
+		last_block = relay.last_block(),
+		"relay loop ended; a restart resumes after last_block"
+	);
 	result
 }
 

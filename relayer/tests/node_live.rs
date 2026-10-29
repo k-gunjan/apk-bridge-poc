@@ -29,13 +29,13 @@ async fn client() -> NodeClient {
 }
 
 /// Decodes a justification, looks up its validator set at its block, and aggregates and checks the
-/// signatures with `bls`. Returns the signer count.
+/// signatures with `bls`, and checks that at least BEEFY's threshold signed. Returns the signer
+/// count.
 async fn check(client: &NodeClient, j: &Justification) -> usize {
 	let d = node::decode_justification(&j.proof).expect("decodes");
 	assert_eq!(d.block, j.block);
 	let set = client.validator_set(j.hash, d.set_id).await.expect("validator set");
 	d.check_against(&set).expect("set matches");
-	assert_eq!(set.validators.len(), 5);
 	let keys: Vec<Key> = set.validators.iter().map(|k| Key::from_paired(k).expect("key")).collect();
 	let agg =
 		bls::aggregate(&keys, &d.signatures, &d.signed_commitment).expect("aggregate verifies");
@@ -43,7 +43,10 @@ async fn check(client: &NodeClient, j: &Justification) -> usize {
 		bls::verify_aggregate(&d.signed_commitment, &agg.asig_g1, &agg.apk_g1, &agg.apk_g2),
 		Ok(true)
 	);
-	agg.bitmask.iter().filter(|b| **b).count()
+	let signed = agg.bitmask.iter().filter(|b| **b).count();
+	let n = set.validators.len();
+	assert!(signed >= bls::threshold(n), "#{}: {signed}/{n} signers", j.block);
+	signed
 }
 
 /// About a minute of the source loop from a recent point: blocks strictly increasing, and every
@@ -73,8 +76,7 @@ async fn source_streams_verifiable_justifications() {
 			.expect("source running");
 		assert!(j.block > last, "{} after {last}", j.block);
 		last = j.block;
-		let signed = check(&c, &j).await;
-		assert!(signed >= 4, "#{}: {signed} signers", j.block);
+		check(&c, &j).await;
 		match j.origin {
 			Origin::Backfill => backfilled += 1,
 			Origin::Live => live += 1,

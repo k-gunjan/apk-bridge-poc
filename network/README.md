@@ -37,7 +37,8 @@ The on-chain authority order is not Alice, Bob, ...: with 5 validators the runti
 Charlie, Eve, Alice, Dave, Bob. Always take the order from `BeefyApi_validator_set`.
 
 The raw spec embeds the runtime Wasm, so it must be regenerated after rebuilding the node.
-`start-network.sh` does this when the binary is newer than the spec (or with `--regen`).
+`start-network.sh` regenerates it when it is missing, when `-n` changed, when the binary is newer
+than the spec, or with `--regen`.
 
 ## 3. Start and stop
 
@@ -67,14 +68,17 @@ the peer id doesn't change. Logs are in `network/run/<name>/node.log`, with `bee
 The script waits (default 180 s, `--wait-beefy S`, or `--no-wait`) until
 `beefy_getFinalizedHead` is past genesis.
 
+The relayer reads from the full node (`ws://127.0.0.1:9949` with 5 validators); see
+[relayer/README.md](../relayer/README.md).
+
 Notes:
 - Node keys are pre-generated with `polkadot key generate-node-key`, so peer ids are known
   without parsing logs and `--unsafe-force-node-key-generation` is not needed.
 - Validators run with `--insecure-validator-i-know-what-i-do`. Containers lack the PVF sandbox
   (seccomp, landlock, namespaces) that Secure Validator Mode needs, and without the flag the
   validators exit with "Essential task failed". Local dev network only.
-- The full node runs with archive state and block pruning, so the relayer can call runtime APIs
+- The full node runs with archive state and archive blocks, so the relayer can call runtime APIs
   (validator set) at old blocks during backfill.
-- With 5 validators BEEFY needs 4 signers. Stopping one gives partial bitmasks; stopping two
-  stalls BEEFY.
+- With 5 validators the threshold is 4: justifications usually carry 4 of 5 signatures. Stopping
+  one validator still finalizes; stopping two stalls BEEFY.
 - Genesis keys are not PoP-checked (only `session.set_keys` is). That is fine for dev seeds.

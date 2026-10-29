@@ -38,6 +38,9 @@ const UNSUBSCRIBE: &str = "beefy_unsubscribeJustifications";
 const BEEFY_ENGINE_ID: [u8; 4] = sp_consensus_beefy::BEEFY_ENGINE_ID;
 /// Blocks fetched concurrently during backfill (results are still consumed in block order).
 const BACKFILL_CONCURRENCY: usize = 8;
+
+/// How long BEEFY may stay not ready (a fresh network) before it is logged as a warning.
+const NOT_READY_WARN_AFTER: Duration = Duration::from_secs(60);
 /// How long [`NodeClient::connect`] waits for the first connection.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -506,34 +509,37 @@ enum Exit {
 ///
 /// 1. Subscribe to `beefy_subscribeJustifications` first, so nothing finalized during the backfill
 ///    is lost (it waits on the subscription).
-/// 2. Backfill: every justification stored in blocks `high_water + 1 ..= BEEFY head`. Each block
+/// 2. Backfill: every justification stored in blocks `last_forwarded + 1 ..= BEEFY head`. Each block
 ///    costs two RPCs, and this runs after every resubscribe, so on a longer gap only the last
 ///    `max_backfill` blocks, `head - max_backfill + 1 ..= head`, are scanned (none for 0; older
 ///    justifications are not relayed; a validator-set change is still seen at the next
 ///    justification of the new set).
 /// 3. Stream live items.
 ///
-/// An item is sent only if its block is above `high_water`, which then moves to it: no duplicates
+/// An item is sent only if its block is above `last_forwarded`, which then moves to it: no duplicates
 /// across backfill, live and resubscribe. A live item that does not decode is skipped with a
 /// warning: the node stores the same bytes in the block (`worker.rs:735,741`), so re-reading it
 /// would not help. On any interruption it waits `backoff` and starts again. Every wait is on the
 /// stream, an RPC, the channel, the backoff or `cancel`: no polling.
 ///
-/// `high_water` is the last block already handled (0 on a fresh start). Returns when `cancel`
+/// `last_forwarded` is the last block already handled (0 on a fresh start). Returns when `cancel`
 /// fires or the receiver of `tx` is dropped.
 pub async fn run_source(
 	client: NodeClient,
-	mut high_water: u32,
+	mut last_forwarded: u32,
 	max_backfill: u32,
 	tx: mpsc::Sender<Justification>,
 	cancel: CancellationToken,
 	mut backoff: Backoff,
 ) {
+	// When BEEFY was first seen not ready, and whether the slow-start warning was logged.
+	let mut not_ready_since: Option<Instant> = None;
+	let mut not_ready_warned = false;
 	loop {
 		let started = Instant::now();
 		let exit = tokio::select! {
 			_ = cancel.cancelled() => Exit::Stop,
-			exit = run_subscription(&client, &mut high_water, max_backfill, &tx) => exit,
+			exit = run_subscription(&client, &mut last_forwarded, max_backfill, &tx) => exit,
 		};
 		match exit {
 			Exit::Stop => return,
@@ -549,9 +555,29 @@ pub async fn run_source(
 					}
 				);
 				if not_ready {
-					tracing::warn!(error = %e, "BEEFY not ready yet (still starting, or the node lacks the bls-beefy-experimental feature); retrying");
+					// Normal on a fresh network: info once, a warning only if it lasts.
+					let since = *not_ready_since.get_or_insert_with(|| {
+						tracing::info!("waiting for BEEFY to finalize its first block");
+						Instant::now()
+					});
+					if !not_ready_warned && since.elapsed() >= NOT_READY_WARN_AFTER {
+						tracing::warn!(
+							error = %e,
+							waited_s = since.elapsed().as_secs(),
+							"BEEFY still not ready (is the node built with the bls-beefy-experimental feature?); retrying"
+						);
+						not_ready_warned = true;
+					} else {
+						tracing::debug!(error = %e, "BEEFY not ready yet; retrying");
+					}
 				} else {
-					tracing::warn!(error = %e, high_water, "BEEFY subscription interrupted; resubscribing");
+					not_ready_since = None;
+					not_ready_warned = false;
+					tracing::warn!(
+						error = %e,
+						last_forwarded_block = last_forwarded,
+						"BEEFY subscription interrupted; resubscribing"
+					);
 				}
 				if !backoff.wait(&cancel).await {
 					return;
@@ -564,7 +590,7 @@ pub async fn run_source(
 /// One subscription of [`run_source`]: subscribe, backfill, then stream until it ends.
 async fn run_subscription(
 	client: &NodeClient,
-	high_water: &mut u32,
+	last_forwarded: &mut u32,
 	max_backfill: u32,
 	tx: &mpsc::Sender<Justification>,
 ) -> Exit {
@@ -573,9 +599,18 @@ async fn run_subscription(
 		Ok(sub) => sub,
 		Err(e) => return Exit::Retry(Error::rpc(SUBSCRIBE)(e)),
 	};
-	tracing::info!(high_water = *high_water, "subscribed to BEEFY justifications");
+	// Fails until BEEFY finalizes its first block, so "subscribed" is logged only after it.
+	let head = match client.beefy_finalized_head().await {
+		Ok((head, _)) => head,
+		Err(e) => return Exit::Retry(e),
+	};
+	tracing::info!(
+		last_forwarded_block = *last_forwarded,
+		beefy_head = head,
+		"subscribed to BEEFY justifications"
+	);
 
-	match backfill(client, high_water, max_backfill, tx).await {
+	match backfill(client, head, last_forwarded, max_backfill, tx).await {
 		Ok(true) => {},
 		Ok(false) => return Exit::Stop,
 		Err(e) => return Exit::Retry(e),
@@ -595,8 +630,12 @@ async fn run_subscription(
 					continue;
 				},
 			};
-		if block <= *high_water {
-			tracing::debug!(block, high_water = *high_water, "old justification dropped");
+		if block <= *last_forwarded {
+			tracing::debug!(
+				block,
+				last_forwarded_block = *last_forwarded,
+				"old justification dropped"
+			);
 			continue;
 		}
 		let hash = match client.block_hash(block).await {
@@ -606,29 +645,29 @@ async fn run_subscription(
 		if tx.send(Justification { block, hash, origin: Origin::Live, proof }).await.is_err() {
 			return Exit::Stop;
 		}
-		*high_water = block;
+		*last_forwarded = block;
 	}
 }
 
-/// Sends the stored justifications of `high_water + 1 ..= BEEFY head`, at most the last
-/// `max_backfill` blocks of it. `Ok(false)` if the receiver is gone.
+/// Sends the stored justifications of `last_forwarded + 1 ..= head` (the BEEFY head), at most the
+/// last `max_backfill` blocks of it. `Ok(false)` if the receiver is gone.
 async fn backfill(
 	client: &NodeClient,
-	high_water: &mut u32,
+	head: u32,
+	last_forwarded: &mut u32,
 	max_backfill: u32,
 	tx: &mpsc::Sender<Justification>,
 ) -> Result<bool, Error> {
-	let (head, _) = client.beefy_finalized_head().await?;
-	if head <= *high_water {
+	if head <= *last_forwarded {
 		return Ok(true);
 	}
-	let mut from = *high_water + 1;
+	let mut from = *last_forwarded + 1;
 	// Exactly the last `max_backfill` blocks: `head - max_backfill + 1 ..= head` (none for 0).
 	let lowest = head.saturating_add(1).saturating_sub(max_backfill).max(1);
 	if from < lowest {
 		tracing::warn!(
-			high_water = *high_water,
-			head,
+			last_forwarded_block = *last_forwarded,
+			beefy_head = head,
 			max_backfill,
 			"backfill gap over the cap; older justifications are not relayed"
 		);
@@ -637,7 +676,16 @@ async fn backfill(
 	if from > head {
 		return Ok(true);
 	}
-	tracing::info!(from, to = head, "backfilling stored BEEFY justifications");
+	if from == head {
+		tracing::info!(block = from, "backfilling the stored BEEFY justification");
+	} else {
+		tracing::info!(
+			from_block = from,
+			to_block = head,
+			"backfilling stored BEEFY justifications"
+		);
+	}
+	let mut forwarded = 0u32;
 	let mut found = std::pin::pin!(
 		futures::stream::iter(from..=head)
 			.map(|n| stored_at(client, n))
@@ -645,15 +693,18 @@ async fn backfill(
 			.try_filter_map(|j| async move { Ok(j) })
 	);
 	while let Some(j) = found.try_next().await? {
-		if j.block <= *high_water {
+		if j.block <= *last_forwarded {
 			continue;
 		}
 		let block = j.block;
 		if tx.send(j).await.is_err() {
 			return Ok(false);
 		}
-		*high_water = block;
+		*last_forwarded = block;
+		forwarded += 1;
 	}
+	// Blocks without a justification of their own are normal: BEEFY signs only some.
+	tracing::info!(from_block = from, to_block = head, forwarded, "backfill done");
 	Ok(true)
 }
 

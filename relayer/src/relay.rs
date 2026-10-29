@@ -48,10 +48,10 @@ pub enum Fatal {
 	#[error(transparent)]
 	Sink(#[from] crate::sink::Error),
 	/// The sink refused the verifier key: no proof can be verified.
-	#[error("the sink refused the verifier key: {reason}")]
+	#[error("the verifier (sink) refused the verifier key: {reason}")]
 	VerifierKeyRefused { reason: String },
 	/// The sink refused the keyset commitment: nothing signed by this set can be verified.
-	#[error("the sink refused the keyset of validator set {set_id}: {reason}")]
+	#[error("the verifier (sink) refused the keyset of validator set {set_id}: {reason}")]
 	KeysetRefused { set_id: u64, reason: String },
 	/// The store could not be written.
 	#[error(transparent)]
@@ -158,7 +158,7 @@ impl<S: Sink> Relay<S> {
 				return Ok(Handled::Done);
 			},
 		};
-		// Proving takes 60–90 ms of CPU in a release build (more in debug): keep it off the async workers.
+		// Proving is CPU work: keep it off the async workers.
 		let started = std::time::Instant::now();
 		let proved = tokio::task::block_in_place(|| {
 			apk::prove(&self.setup, &active.keyset, &aggregate.apk_g1, &aggregate.bitmask)
@@ -181,6 +181,7 @@ impl<S: Sink> Relay<S> {
 			apk_g2: aggregate.apk_g2.to_vec(),
 			asig_g1: aggregate.asig_g1.to_vec(),
 		};
+		let submitted = std::time::Instant::now();
 		let outcome = match self.sink.submit(&payload).await? {
 			Outcome::Success => {
 				return Err(Fatal::UnexpectedOutcome {
@@ -191,20 +192,36 @@ impl<S: Sink> Relay<S> {
 			outcome => outcome,
 		};
 		// Recorded first: the store caps a rejection reason, and the log shows the capped copy.
+		let submit_ms = submitted.elapsed().as_millis();
 		let outcome = self.store.record(d.block, outcome)?;
-		let signers = aggregate.bitmask.iter().filter(|b| **b).count();
+		let signers = format!(
+			"{}/{}",
+			aggregate.bitmask.iter().filter(|b| **b).count(),
+			aggregate.bitmask.len()
+		);
 		match &outcome {
-			Outcome::Rejected { reason } => {
-				tracing::warn!(block = d.block, set_id = d.set_id, %reason, "sink rejected the commitment")
-			},
+			Outcome::Rejected { reason } => tracing::warn!(
+				block = d.block,
+				set_id = d.set_id,
+				%signers,
+				%reason,
+				"commitment relayed; the verifier rejected it"
+			),
+			Outcome::Accepted => tracing::info!(
+				block = d.block,
+				set_id = d.set_id,
+				%signers,
+				prove_ms,
+				submit_ms,
+				"commitment relayed; APK proof verdict pending"
+			),
 			_ => tracing::info!(
 				block = d.block,
 				set_id = d.set_id,
-				signers,
-				validators = aggregate.bitmask.len(),
+				%signers,
 				prove_ms,
-				?outcome,
-				"commitment relayed"
+				submit_ms,
+				"commitment relayed; APK proof verified"
 			),
 		}
 		Ok(Handled::Done)
@@ -238,14 +255,15 @@ impl<S: Sink> Relay<S> {
 		// whole paired keys are compared, not the keyset hash (pk_G1 only), so a change in any
 		// pk_G2 is a new set and `keys` is rebuilt.
 		if let Some(mut active) = self.active.take_if(|a| a.set.validators == set.validators) {
-			tracing::info!(
-				from = active.set.id,
-				to = set.id,
-				"validator set id changed, same keys"
-			);
-			let installed = self.install_keyset(set.id, &active.keyset, active.keys.len()).await;
+			let installed = self.install_keyset(set.id, &active.keyset).await;
 			// Only an installed set becomes the active one.
 			if installed.is_ok() {
+				tracing::info!(
+					from_set_id = active.set.id,
+					to_set_id = set.id,
+					validator_count = active.keys.len(),
+					"session rollover (same keys): keyset re-installed on the verifier"
+				);
 				active.set = set;
 			}
 			self.active = Some(active);
@@ -278,9 +296,7 @@ impl<S: Sink> Relay<S> {
 		// the current set approved them.
 		if !self.verifier_key_installed {
 			match self.sink.set_verifier_key(self.setup.verifier_key()).await? {
-				Outcome::Success => {
-					tracing::warn!(insecure_handover = true, "verifier key installed on the sink")
-				},
+				Outcome::Success => tracing::info!("verifier key installed on the verifier"),
 				Outcome::Rejected { reason } => {
 					return Err(Fatal::VerifierKeyRefused { reason });
 				},
@@ -290,39 +306,37 @@ impl<S: Sink> Relay<S> {
 			}
 			self.verifier_key_installed = true;
 		}
-		self.install_keyset(set.id, &keyset, keys.len()).await?;
+		self.install_keyset(set.id, &keyset).await?;
+		tracing::info!(
+			set_id = set.id,
+			validator_count = keys.len(),
+			keyset_hash = %short_hash(&keyset.hash),
+			"keyset installed on the verifier"
+		);
 		self.active = Some(Active { set, keys, keyset });
 		Ok(SetReady::Yes)
 	}
 
-	/// Installs `keyset`'s commitment on the sink for set `set_id`. Trusted in this PoC (see the
+	/// Installs `keyset`'s commitment on the verifier (sink) for set `set_id`; the caller logs it. Trusted in this PoC (see the
 	/// module docs): in production the first one comes from an on-chain referendum and each later
 	/// one needs an APK proof that the current set approved it.
 	///
 	/// The set id is stored first, so the stored floor is never below the sink's (a crash between
 	/// the two leaves the floor one set ahead, which only skips older justifications).
-	async fn install_keyset(
-		&mut self,
-		set_id: u64,
-		keyset: &Keyset,
-		validators: usize,
-	) -> Result<(), Fatal> {
+	async fn install_keyset(&mut self, set_id: u64, keyset: &Keyset) -> Result<(), Fatal> {
 		self.store.set_keyset(&keyset.hash, set_id)?;
 		match self.sink.set_keyset_commitment(set_id, keyset.commitment()).await? {
-			Outcome::Success => {
-				tracing::warn!(
-					set_id,
-					validators,
-					keyset_hash = %hex::encode(keyset.hash),
-					insecure_handover = true,
-					"keyset installed on the sink"
-				);
-				Ok(())
-			},
+			Outcome::Success => Ok(()),
 			Outcome::Rejected { reason } => Err(Fatal::KeysetRefused { set_id, reason }),
 			outcome => Err(Fatal::UnexpectedOutcome { call: "the keyset commitment", outcome }),
 		}
 	}
+}
+
+/// The first 8 bytes of a keyset hash, `0x` hex: enough to tell keysets apart in the logs (the
+/// store keeps the whole hash).
+fn short_hash(hash: &[u8; 32]) -> String {
+	format!("0x{}…", hex::encode(&hash[..8]))
 }
 
 fn set_keys(set: &ValidatorSet) -> Result<Vec<Key>, bls::Error> {

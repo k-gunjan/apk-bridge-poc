@@ -73,13 +73,14 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 	tracing::warn!(
 		seed = args.seed,
 		max_keyset_size = setup.max_keyset_size(),
-		"INSECURE setup: anyone who knows the seed can forge proofs"
+		"INSECURE PoC: anyone who knows the seed can forge proofs, and the verifier key and \
+		 keysets are installed on the relayer's word (no governance or APK-proof handover)"
 	);
 	let store = Store::open(&args.store)?;
 	tracing::info!(store = %store.path().display(), last_block = store.state().last_block, "store opened");
 	let node = NodeClient::connect(&args.node_url).await?;
 	let sink = RpcSink::connect(&args.sink_url).await?;
-	tracing::info!(node = %args.node_url, sink = %args.sink_url, "connected");
+	tracing::info!(node = %args.node_url, verifier = %args.sink_url, "connected to the node and the verifier (sink):");
 
 	let cancel = CancellationToken::new();
 	// The first signal stops after the justification in hand; a second one stops at once.
@@ -97,6 +98,6 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 	let result = supervisor::run(node, relay, args.max_backfill, cancel).await;
 	signal.abort();
 	result?;
-	tracing::info!("stopped");
+	tracing::info!("relayer stopped");
 	Ok(())
 }

@@ -21,6 +21,7 @@
 # takes the next slot. Override the bases with P2P_BASE / RPC_BASE / PROM_BASE.
 # Validators run with --insecure-validator-i-know-what-i-do: containers lack the PVF sandbox
 # (seccomp/landlock/namespaces) that Secure Validator Mode requires. Local dev network only. EXTRA_NODE_ARGS is appended to every node.
+# GEN_CHAINSPEC_BIN runs a built gen-chainspec instead of `cargo run` (the Docker image sets it).
 # Stop with network/stop-network.sh; stop/start single nodes with network/node-ctl.sh.
 
 set -euo pipefail
@@ -74,8 +75,12 @@ RAW="$SPEC_DIR/raw.json"
 spec_n() { python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["validators"]))' "$SPEC_DIR/authorities.json" 2>/dev/null || echo 0; }
 if $REGEN || [ ! -f "$RAW" ] || [ "$(spec_n)" != "$N" ] || [ "$POLKADOT" -nt "$RAW" ]; then
 	log "generating chain spec for $N validators"
-	cargo run -q --release --manifest-path "$SCRIPT_DIR/gen-chainspec/Cargo.toml" -- \
-		--polkadot "$POLKADOT" -n "$N" --out "$SPEC_DIR" >/dev/null
+	if [ -n "${GEN_CHAINSPEC_BIN:-}" ]; then
+		"$GEN_CHAINSPEC_BIN" --polkadot "$POLKADOT" -n "$N" --out "$SPEC_DIR" >/dev/null
+	else
+		cargo run -q --release --manifest-path "$SCRIPT_DIR/gen-chainspec/Cargo.toml" -- \
+			--polkadot "$POLKADOT" -n "$N" --out "$SPEC_DIR" >/dev/null
+	fi
 else
 	log "reusing chain spec $RAW"
 fi
