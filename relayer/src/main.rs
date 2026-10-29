@@ -4,14 +4,14 @@
 //! sink (the light client). Exit status 0 after Ctrl-C/SIGTERM, 1 on a fatal error or a second
 //! signal.
 
-use std::{path::PathBuf, process::ExitCode};
+use std::{io::IsTerminal, process::ExitCode};
 
 use apk_relayer::{
 	apk::{DEFAULT_SEED, Setup},
 	node::NodeClient,
 	relay::Relay,
 	sink::RpcSink,
-	store::Store,
+	store::{self, Store},
 	supervisor,
 };
 use clap::Parser;
@@ -34,9 +34,6 @@ struct Args {
 	/// A larger set stops the relayer: restart it with a larger value.
 	#[arg(long, env = "APK_SETUP_MAX_KEYSET_SIZE", default_value_t = 128)]
 	setup_max_keyset_size: usize,
-	/// The relayer's state file.
-	#[arg(long, env = "APK_STORE", default_value = "relayer-state.json")]
-	store: PathBuf,
 	/// At most this many of the latest blocks are scanned for stored justifications after a
 	/// (re)connect (0: none).
 	#[arg(long, env = "APK_MAX_BACKFILL", default_value_t = 1000)]
@@ -52,7 +49,11 @@ async fn main() -> ExitCode {
 	let filter = tracing_subscriber::EnvFilter::try_from_default_env()
 		.or_else(|_| tracing_subscriber::EnvFilter::try_new(&args.log));
 	match filter {
-		Ok(filter) => tracing_subscriber::fmt().with_env_filter(filter).init(),
+		Ok(filter) => tracing_subscriber::fmt()
+			.with_env_filter(filter)
+			// No colour codes when stdout is redirected to a file.
+			.with_ansi(std::io::stdout().is_terminal())
+			.init(),
 		Err(e) => {
 			eprintln!("invalid --log filter {:?}: {e}", args.log);
 			return ExitCode::FAILURE;
@@ -76,7 +77,7 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
 		"INSECURE PoC: anyone who knows the seed can forge proofs, and the verifier key and \
 		 keysets are installed on the relayer's word (no governance or APK-proof handover)"
 	);
-	let store = Store::open(&args.store)?;
+	let store = Store::open(store::FILE)?;
 	tracing::info!(store = %store.path().display(), last_block = store.state().last_block, "store opened");
 	let node = NodeClient::connect(&args.node_url).await?;
 	let sink = RpcSink::connect(&args.sink_url).await?;

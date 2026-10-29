@@ -222,7 +222,7 @@ fn node(builder: MockRpcClientBuilder) -> NodeClient {
 
 fn store() -> (tempfile::TempDir, Store) {
 	let dir = tempfile::tempdir().unwrap();
-	let store = Store::open(dir.path().join("state.json")).unwrap();
+	let store = Store::open(dir.path().join(store::FILE)).unwrap();
 	(dir, store)
 }
 
@@ -317,7 +317,6 @@ async fn captured_justifications_are_relayed_and_verify() {
 	assert_eq!(submitted, justifications.len());
 	assert_eq!(relay.last_block(), justifications.last().unwrap().block);
 	assert!(relay.store.state().keyset_hash.is_some());
-	assert_eq!(relay.store.state().recent.len(), justifications.len());
 }
 
 /// A justification whose aggregate does not verify, or that does not decode, is skipped and the
@@ -602,7 +601,7 @@ async fn after_a_restart_older_sets_are_still_skipped() {
 	drop(relay);
 
 	// Run 2 resumes after #10: #18 of set 1 is skipped, #34 of set 2 installs set 2 again.
-	let store = Store::open(dir.path().join("state.json")).unwrap();
+	let store = Store::open(dir.path().join(store::FILE)).unwrap();
 	let (sink, mut calls) = RecordingSink::new();
 	let mut relay = Relay::new(node(node_builder(HashMap::new(), sets, 40)), sink, setup(), store);
 	relay.handle(signed(18, 1, &a)).await.unwrap();
@@ -671,11 +670,6 @@ async fn a_rejected_submission_is_recorded_and_passed() {
 	relay.handle(justifications[0].clone()).await.unwrap();
 	assert_eq!(drain(&mut calls).len(), 3, "verifier key, keyset, submission");
 	assert_eq!(relay.last_block(), justifications[0].block);
-	let recorded = &relay.store.state().recent[0].outcome;
-	assert!(
-		matches!(recorded, Outcome::Rejected { reason } if reason.len() <= 256),
-		"the reason is kept, capped"
-	);
 }
 
 // ------------------------------------------------------------------------------ supervisor
@@ -693,7 +687,7 @@ async fn supervisor_relays_stops_on_cancel_and_resumes() {
 			AndThen(items, live_rx)
 		});
 	let dir = tempfile::tempdir().unwrap();
-	let path = dir.path().join("state.json");
+	let path = dir.path().join(store::FILE);
 	let (sink, mut calls) = RecordingSink::new();
 	let client = node(builder);
 	// Start below the first fixture block, so nothing is filtered as old.

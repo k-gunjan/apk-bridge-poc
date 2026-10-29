@@ -1,67 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The relayer's local store: where to resume, the keyset it last installed, and the outcomes of
-//! its recent submissions. A small JSON file, rewritten atomically after every change.
+//! The relayer's local store: where to resume and the keyset it last installed. A small redb
+//! key-value file; every change is one transaction, so a crash leaves the old or the new values,
+//! never a mix.
 
-use std::{
-	io::Write,
-	path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use redb::{Database, ReadableTable, TableDefinition};
 
 use crate::sink::Outcome;
 
-/// How many recent submissions the store keeps.
-const RECENT: usize = 100;
+/// The store's file, in the directory the relayer runs from.
+pub const FILE: &str = "relayer.db";
 /// The longest rejection reason kept (the sink's text is not trusted to be short).
 const MAX_REASON: usize = 256;
+
+/// The one table: key name → value bytes (integers little-endian).
+const META: TableDefinition<&str, &[u8]> = TableDefinition::new("meta");
+const LAST_BLOCK: &str = "last_block";
+const SET_ID: &str = "set_id";
+const KEYSET_HASH: &str = "keyset_hash";
 
 /// Errors of the store.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-	/// Reading or writing the file failed.
+	/// The database could not be opened, read or written (a corrupt file included).
 	#[error("store {path}: {source}")]
-	Io { path: PathBuf, source: std::io::Error },
-	/// The file is not a store.
-	#[error("store {path} is corrupt: {source}")]
-	Corrupt { path: PathBuf, source: serde_json::Error },
-	/// The state could not be serialized.
-	#[error("cannot serialize the store: {0}")]
-	Encode(serde_json::Error),
-}
-
-/// One submission and what the sink answered.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Submission {
-	/// The block of the justification.
-	pub block: u32,
-	/// The sink's answer.
-	pub outcome: Outcome,
+	Db { path: PathBuf, source: redb::Error },
+	/// A stored value has the wrong size.
+	#[error("store {path} is corrupt: {key} is {len} bytes")]
+	Corrupt { path: PathBuf, key: &'static str, len: usize },
 }
 
 /// What is stored.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
 	/// The last block submitted; the relayer resumes after it. 0 if none.
 	pub last_block: u32,
-	/// [`crate::apk::keyset_hash`] of the keyset last installed on the sink, `0x` hex. For logs and
+	/// [`crate::apk::keyset_hash`] of the keyset last installed on the sink. For logs and
 	/// operators only: the relayer installs the keyset again after every restart, because the
 	/// sink may have restarted too.
-	pub keyset_hash: Option<String>,
+	pub keyset_hash: Option<[u8; 32]>,
 	/// The validator set id last installed on the sink (written just before installing it). The
 	/// relay skips anything signed by an older set, also after a restart: the sink only takes set
 	/// ids that grow, so installing an older one would be refused.
 	pub set_id: Option<u64>,
-	/// The latest submissions, oldest first, at most `RECENT`.
-	pub recent: Vec<Submission>,
 }
 
-/// The store, backed by one file.
+/// The store, backed by one redb file. The state is also kept in memory, so reads never touch
+/// the disk.
 pub struct Store {
 	path: PathBuf,
+	db: Database,
 	state: State,
 }
 
@@ -69,13 +59,10 @@ impl Store {
 	/// Opens the store at `path`; a missing file is an empty store.
 	pub fn open(path: impl Into<PathBuf>) -> Result<Self, Error> {
 		let path = path.into();
-		let state = match std::fs::read(&path) {
-			Ok(bytes) => serde_json::from_slice(&bytes)
-				.map_err(|source| Error::Corrupt { path: path.clone(), source })?,
-			Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
-			Err(source) => return Err(Error::Io { path, source }),
-		};
-		Ok(Self { path, state })
+		let db = Database::create(&path).map_err(|e| db_error(&path, e))?;
+		let mut store = Self { path, db, state: State::default() };
+		store.state = store.load()?;
+		Ok(store)
 	}
 
 	/// What is stored.
@@ -86,46 +73,25 @@ impl Store {
 
 	/// Records that the keyset with `hash` is being installed on the sink for set `set_id`.
 	pub fn set_keyset(&mut self, hash: &[u8; 32], set_id: u64) -> Result<(), Error> {
-		self.state.keyset_hash = Some(format!("0x{}", hex::encode(hash)));
+		self.write(&[(KEYSET_HASH, hash), (SET_ID, &set_id.to_le_bytes())])?;
+		self.state.keyset_hash = Some(*hash);
 		self.state.set_id = Some(set_id);
-		self.save()
+		Ok(())
 	}
 
 	/// Records a submission: the relayer resumes after `block` whatever the outcome (a rejected
-	/// justification would be rejected again). Returns the outcome as stored, its rejection reason
-	/// capped.
+	/// justification would be rejected again). Returns the outcome with its rejection reason
+	/// capped, for the log.
 	pub fn record(&mut self, block: u32, mut outcome: Outcome) -> Result<Outcome, Error> {
 		if let Outcome::Rejected { reason } = &mut outcome {
 			truncate(reason, MAX_REASON);
 		}
-		self.state.last_block = self.state.last_block.max(block);
-		self.state.recent.push(Submission { block, outcome: outcome.clone() });
-		let excess = self.state.recent.len().saturating_sub(RECENT);
-		self.state.recent.drain(..excess);
-		self.save()?;
+		let last_block = self.state.last_block.max(block);
+		if last_block != self.state.last_block {
+			self.write(&[(LAST_BLOCK, &last_block.to_le_bytes())])?;
+			self.state.last_block = last_block;
+		}
 		Ok(outcome)
-	}
-
-	/// Writes the state to a temporary file, syncs it and renames it over the store, so a crash
-	/// leaves either the old or the new file, never half of one.
-	fn save(&self) -> Result<(), Error> {
-		let io = |source| Error::Io { path: self.path.clone(), source };
-		let bytes = serde_json::to_vec_pretty(&self.state).map_err(Error::Encode)?;
-		// `<file name>.tmp` next to the store: never the store itself, whatever its extension.
-		let mut tmp_name = self.path.file_name().unwrap_or_default().to_os_string();
-		tmp_name.push(".tmp");
-		let tmp = self.path.with_file_name(tmp_name);
-		let mut file = std::fs::File::create(&tmp).map_err(io)?;
-		file.write_all(&bytes).map_err(io)?;
-		file.sync_all().map_err(io)?;
-		std::fs::rename(&tmp, &self.path).map_err(io)?;
-		// Make the rename itself durable; a bare file name lives in the current directory.
-		let dir = match self.path.parent() {
-			Some(d) if !d.as_os_str().is_empty() => d,
-			_ => Path::new("."),
-		};
-		std::fs::File::open(dir).and_then(|d| d.sync_all()).map_err(io)?;
-		Ok(())
 	}
 
 	/// The store's file.
@@ -133,6 +99,53 @@ impl Store {
 	pub fn path(&self) -> &Path {
 		&self.path
 	}
+
+	/// Reads the state; also creates the table in a new file.
+	fn load(&self) -> Result<State, Error> {
+		let db = |e: redb::Error| db_error(&self.path, e);
+		let txn = self.db.begin_write().map_err(|e| db(e.into()))?;
+		let state = {
+			let table = txn.open_table(META).map_err(|e| db(e.into()))?;
+			let get = |key: &'static str| -> Result<Option<Vec<u8>>, Error> {
+				Ok(table.get(key).map_err(|e| db(e.into()))?.map(|v| v.value().to_vec()))
+			};
+			State {
+				last_block: get(LAST_BLOCK)?
+					.map(|v| self.fixed(LAST_BLOCK, v).map(u32::from_le_bytes))
+					.transpose()?
+					.unwrap_or(0),
+				keyset_hash: get(KEYSET_HASH)?.map(|v| self.fixed(KEYSET_HASH, v)).transpose()?,
+				set_id: get(SET_ID)?
+					.map(|v| self.fixed(SET_ID, v).map(u64::from_le_bytes))
+					.transpose()?,
+			}
+		};
+		txn.commit().map_err(|e| db(e.into()))?;
+		Ok(state)
+	}
+
+	/// Writes `entries` in one transaction.
+	fn write(&self, entries: &[(&str, &[u8])]) -> Result<(), Error> {
+		let db = |e: redb::Error| db_error(&self.path, e);
+		let txn = self.db.begin_write().map_err(|e| db(e.into()))?;
+		{
+			let mut table = txn.open_table(META).map_err(|e| db(e.into()))?;
+			for (key, value) in entries {
+				table.insert(*key, *value).map_err(|e| db(e.into()))?;
+			}
+		}
+		txn.commit().map_err(|e| db(e.into()))
+	}
+
+	/// A stored value as `N` bytes.
+	fn fixed<const N: usize>(&self, key: &'static str, v: Vec<u8>) -> Result<[u8; N], Error> {
+		let len = v.len();
+		v.try_into().map_err(|_| Error::Corrupt { path: self.path.clone(), key, len })
+	}
+}
+
+fn db_error(path: &Path, source: impl Into<redb::Error>) -> Error {
+	Error::Db { path: path.to_path_buf(), source: source.into() }
 }
 
 /// Cuts `s` to at most `max` bytes, at a character boundary.
@@ -153,42 +166,42 @@ mod tests {
 	#[test]
 	fn missing_file_is_empty_and_state_round_trips() {
 		let dir = tempfile::tempdir().unwrap();
-		let path = dir.path().join("state.json");
+		let path = dir.path().join(FILE);
 		let mut store = Store::open(&path).unwrap();
 		assert_eq!(store.state(), &State::default());
 
 		store.set_keyset(&[0xab; 32], 4).unwrap();
 		store.record(9, Outcome::Verified).unwrap();
 		store.record(17, Outcome::Rejected { reason: "bad".into() }).unwrap();
+		let state = store.state().clone();
+		drop(store);
 		let reopened = Store::open(&path).unwrap();
-		assert_eq!(reopened.state(), store.state());
-		assert_eq!(reopened.state().last_block, 17);
-		assert_eq!(
-			reopened.state().keyset_hash.as_deref(),
-			Some(format!("0x{}", "ab".repeat(32)).as_str())
-		);
-		assert_eq!(reopened.state().set_id, Some(4));
-		assert!(!dir.path().join("state.json.tmp").exists(), "temporary file renamed away");
+		assert_eq!(reopened.state(), &state);
+		assert_eq!(state, State { last_block: 17, keyset_hash: Some([0xab; 32]), set_id: Some(4) });
 	}
 
 	#[test]
-	fn keeps_only_recent_submissions_and_never_moves_back() {
+	fn never_moves_back_and_caps_reasons() {
 		let dir = tempfile::tempdir().unwrap();
-		let mut store = Store::open(dir.path().join("s.json")).unwrap();
-		for block in 1..=150 {
-			store.record(block, Outcome::Verified).unwrap();
-		}
-		assert_eq!(store.state().recent.len(), RECENT);
-		assert_eq!(store.state().recent[0].block, 51);
+		let mut store = Store::open(dir.path().join(FILE)).unwrap();
+		store.record(150, Outcome::Verified).unwrap();
 		store.record(3, Outcome::Verified).unwrap();
 		assert_eq!(store.state().last_block, 150);
+
+		let long = "é".repeat(MAX_REASON);
+		let Outcome::Rejected { reason } =
+			store.record(151, Outcome::Rejected { reason: long }).unwrap()
+		else {
+			panic!("the outcome changed")
+		};
+		assert!(reason.len() <= MAX_REASON && reason.chars().all(|c| c == 'é'));
 	}
 
 	#[test]
 	fn corrupt_file_is_an_error() {
 		let dir = tempfile::tempdir().unwrap();
-		let path = dir.path().join("s.json");
-		std::fs::write(&path, b"{ not json").unwrap();
-		assert!(matches!(Store::open(&path), Err(Error::Corrupt { .. })));
+		let path = dir.path().join(FILE);
+		std::fs::write(&path, b"not a redb file, and long enough to not count as empty").unwrap();
+		assert!(matches!(Store::open(&path), Err(Error::Db { .. })));
 	}
 }
