@@ -879,6 +879,7 @@ checksum = "8c3c1a368f70d6cf7302d78f8f7093da241fb8e8807c05cc9e51a125895a6d5b"
 [[package]]
 name = "binary-merkle-tree"
 version = "13.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "hash-db",
  "log",
@@ -4236,6 +4237,7 @@ dependencies = [
 [[package]]
 name = "sp-api"
 version = "26.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "docify",
  "hash-db",
@@ -4257,6 +4259,7 @@ dependencies = [
 [[package]]
 name = "sp-api-proc-macro"
 version = "15.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "Inflector",
  "blake2 0.10.6",
@@ -4270,6 +4273,7 @@ dependencies = [
 [[package]]
 name = "sp-application-crypto"
 version = "30.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "parity-scale-codec",
  "scale-info",
@@ -4281,6 +4285,7 @@ dependencies = [
 [[package]]
 name = "sp-arithmetic"
 version = "23.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "docify",
  "integer-sqrt",
@@ -4294,6 +4299,7 @@ dependencies = [
 [[package]]
 name = "sp-consensus-beefy"
 version = "13.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "parity-scale-codec",
  "scale-info",
@@ -4313,6 +4319,7 @@ dependencies = [
 [[package]]
 name = "sp-core"
 version = "28.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "ark-vrf",
  "array-bytes",
@@ -4359,6 +4366,7 @@ dependencies = [
 [[package]]
 name = "sp-crypto-hashing"
 version = "0.1.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "blake2b_simd",
  "byteorder",
@@ -4371,6 +4379,7 @@ dependencies = [
 [[package]]
 name = "sp-crypto-hashing-proc-macro"
 version = "0.1.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "quote",
  "sp-crypto-hashing",
@@ -4380,6 +4389,7 @@ dependencies = [
 [[package]]
 name = "sp-debug-derive"
 version = "14.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "proc-macro-warning",
  "proc-macro2",
@@ -4390,6 +4400,7 @@ dependencies = [
 [[package]]
 name = "sp-externalities"
 version = "0.25.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "environmental",
  "parity-scale-codec",
@@ -4399,6 +4410,7 @@ dependencies = [
 [[package]]
 name = "sp-io"
 version = "30.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "bytes",
  "docify",
@@ -4424,6 +4436,7 @@ dependencies = [
 [[package]]
 name = "sp-keystore"
 version = "0.34.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "parity-scale-codec",
  "parking_lot",
@@ -4434,6 +4447,7 @@ dependencies = [
 [[package]]
 name = "sp-metadata-ir"
 version = "0.6.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "derive-where",
  "frame-metadata",
@@ -4444,6 +4458,7 @@ dependencies = [
 [[package]]
 name = "sp-mmr-primitives"
 version = "26.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "log",
  "parity-scale-codec",
@@ -4460,6 +4475,7 @@ dependencies = [
 [[package]]
 name = "sp-panic-handler"
 version = "13.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "backtrace",
  "regex",
@@ -4468,6 +4484,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime"
 version = "31.0.1"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "binary-merkle-tree",
  "bytes",
@@ -4498,6 +4515,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime-interface"
 version = "24.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "bytes",
  "impl-trait-for-tuples",
@@ -4514,6 +4532,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime-interface-proc-macro"
 version = "17.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "Inflector",
  "expander",
@@ -4526,6 +4545,7 @@ dependencies = [
 [[package]]
 name = "sp-state-machine"
 version = "0.35.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "hash-db",
  "log",
@@ -4545,10 +4565,12 @@ dependencies = [
 [[package]]
 name = "sp-std"
 version = "14.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 
 [[package]]
 name = "sp-storage"
 version = "19.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "impl-serde",
  "parity-scale-codec",
@@ -4560,6 +4582,7 @@ dependencies = [
 [[package]]
 name = "sp-tracing"
 version = "16.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "parity-scale-codec",
  "regex",
@@ -4571,6 +4594,7 @@ dependencies = [
 [[package]]
 name = "sp-trie"
 version = "29.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "ahash",
  "foldhash 0.1.5",
@@ -4595,6 +4619,7 @@ dependencies = [
 [[package]]
 name = "sp-version"
 version = "29.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "impl-serde",
  "parity-scale-codec",
@@ -4612,6 +4637,7 @@ dependencies = [
 [[package]]
 name = "sp-version-proc-macro"
 version = "13.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "parity-scale-codec",
  "proc-macro-warning",
@@ -4623,6 +4649,7 @@ dependencies = [
 [[package]]
 name = "sp-wasm-interface"
 version = "20.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "anyhow",
  "impl-trait-for-tuples",
@@ -4633,6 +4660,7 @@ dependencies = [
 [[package]]
 name = "sp-weights"
 version = "27.0.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "bounded-collections",
  "parity-scale-codec",
@@ -4717,6 +4745,7 @@ dependencies = [
 [[package]]
 name = "substrate-bip39"
 version = "0.4.7"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "hmac 0.12.1",
  "pbkdf2",
@@ -4728,6 +4757,7 @@ dependencies = [
 [[package]]
 name = "substrate-prometheus-endpoint"
 version = "0.17.0"
+source = "git+https://github.com/paritytech/polkadot-sdk?branch=skalman--enable-bls-beefy-on-westend#a2a2e8216e1f8f0df9916c1948158daaedc2f413"
 dependencies = [
  "http-body-util",
  "hyper",

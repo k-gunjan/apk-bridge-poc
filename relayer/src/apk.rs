@@ -12,13 +12,13 @@
 //! **anyone who knows the seed can forge a proof** for any apk and bitmask. Proof of concept only.
 //!
 //! The setup is made once, at start, for a configured maximum keyset size ([`Setup::new`]). A
-//! validator set larger than that is an error ([`Error::KeysetTooLarge`]): operation stops and
-//! needs a larger setup, it is never regenerated on the fly.
+//! validator set larger than that is an error ([`Error::KeysetTooLarge`]): operation stops until a
+//! larger setup is configured; the setup is never regenerated on the fly.
 //!
 //! For one seed the verifier key does not depend on that size: `InsecureSetup::params` draws
-//! `(τ, g1, g2)` before any size-dependent work and computes the powers as a prefix
-//! (`apk-proofs/bw6/src/setup.rs`). So the relayer and the light client may be configured with
-//! different sizes and still agree on [`Setup::verifier_key`].
+//! `(τ, g1, g2)` before any size-dependent work and computes the powers as a prefix. So the
+//! relayer and the light client may be configured with different sizes and still agree on
+//! [`Setup::verifier_key`].
 
 use apk_proofs::{
 	AccountablePublicInputOf, Apk381, ApkConfig, ApkError, Bitmask, Bls12_381Config,
@@ -53,7 +53,7 @@ pub enum Error {
 	/// Parameter generation failed.
 	#[error("setup failed: {0}")]
 	Setup(String),
-	/// A keyset needs at least one key.
+	/// A keyset, or a setup, for zero keys.
 	#[error("empty keyset")]
 	EmptyKeyset,
 	/// More keys than the setup can prove for. Operation must stop: it needs a larger setup.
@@ -72,7 +72,7 @@ pub enum Error {
 	/// computed independently, so this is a bug (wrong key half, wrong order), not a bad input.
 	#[error("apk_G1 from the signatures does not match the apk the proof is for")]
 	ApkMismatch,
-	/// A proof just produced does not verify.
+	/// A proof just produced does not verify (debug builds only).
 	#[error("freshly produced proof fails verification")]
 	LocalVerifyFailed,
 	/// apk-proofs rejected the keyset, bitmask, commitment or public input.
@@ -129,10 +129,9 @@ impl Setup {
 
 /// The largest keyset `params` can prove for, computed once per [`Setup`].
 ///
-/// The prover commits to a quotient of degree `3d − 3` for a domain of size `d`
-/// (`apk-proofs/bw6/src/setup.rs`), so `len` G1 powers allow `d ≤ ⌈len / 3⌉`; a domain of size
-/// `d` holds `d − 1` keys (the last row is the accumulator's). BW6-767 domains are sparse
-/// (…, 47, 69, 141, 253, …).
+/// The prover commits to a quotient of degree `3d − 3` for a domain of size `d`, so `len` G1
+/// powers allow `d ≤ ⌈len / 3⌉`; a domain of size `d` holds `d − 1` keys (the last row is the
+/// accumulator's). BW6-767 domains are sparse (…, 47, 69, 141, 253, …).
 fn supported_keyset_size(params: &PcsParamsOf<Bls12_381Config>) -> usize {
 	let max_domain = params.powers_in_g1.len().div_ceil(3);
 	let fits = |n: usize| Apk381::domain_size(n).is_ok_and(|d| d <= max_domain);
@@ -223,7 +222,7 @@ pub struct Proof {
 /// Before returning, it checks that the apk apk-proofs computed for the bitmask equals `apk_g1`
 /// (which the caller summed from the signers' keys independently). In debug builds it also
 /// verifies the encoded proof with [`verify`], the bytes-only path a verifier uses
-/// ([`Error::LocalVerifyFailed`] if that fails)
+/// ([`Error::LocalVerifyFailed`] if that fails).
 pub fn prove(
 	setup: &Setup,
 	keyset: &Keyset,
@@ -301,7 +300,7 @@ pub fn public_input_parts(public_input: &[u8]) -> Result<([u8; G1_LEN], Vec<bool
 	Ok((apk, pi.bitmask.to_bits()))
 }
 
-/// The number of keys a keyset commitment commits to, after the same checks [`verify`] makes.
+/// The number of keys a keyset commitment commits to, after the commitment checks [`verify`] makes.
 pub fn keyset_size(keyset_commitment: &[u8]) -> Result<usize, Error> {
 	let commitment = decode_keyset_commitment(keyset_commitment)?;
 	usize::try_from(commitment.keyset_size).map_err(|_| Error::InvalidKeysetCommitment {

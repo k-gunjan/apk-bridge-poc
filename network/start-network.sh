@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Starts a local westend-local network with N BLS-BEEFY validators (Alice..) and, optionally, a
-# non-validator full node for the relayer. Port of polkadot/zombienet_tests/functional/0020-beefy-bls.sh
-# that keeps the nodes running and records them in <dir>/network.json for the test harness.
+# non-validator full node for the relayer. Based on polkadot-sdk's BLS-BEEFY zombienet test, but
+# keeps the nodes running and records them in <dir>/network.json for stop-network.sh and
+# node-ctl.sh.
 #
 # Usage: network/start-network.sh [-n N] [--full-node] [--polkadot BIN] [--dir DIR]
 #                                 [--regen] [--wait-beefy SECS | --no-wait]
@@ -11,16 +12,18 @@
 #   --full-node     also start a non-validator archive node ("full").
 #   --polkadot BIN  node binary (default $POLKADOT_BIN or <repo>/../polkadot-sdk/target/release/polkadot),
 #                   built with `--features bls-beefy-experimental,fast-runtime`.
-#   --dir DIR       network directory (default network/run, git-ignored). Node data in it is wiped on start.
+#   --dir DIR       network directory (default network/run, git-ignored). Each node's directory
+#                   in it (data, key, log) is recreated on start, so every start is a new chain.
 #   --regen         always regenerate the chain spec (it is also regenerated when missing, when N
 #                   changed, or when the binary is newer than the spec: the spec embeds its Wasm).
-#   --wait-beefy S  wait up to S seconds for BEEFY to finalize a block (default 180).
+#   --wait-beefy SECS  wait up to SECS seconds for BEEFY to finalize a block (default 180).
 #   --no-wait       return once RPC is up.
 #
 # Ports: validator i (0-based) uses p2p 30333+i, rpc 9944+i and prometheus 9615+i; the full node
 # takes the next slot. Override the bases with P2P_BASE / RPC_BASE / PROM_BASE.
 # Validators run with --insecure-validator-i-know-what-i-do: containers lack the PVF sandbox
-# (seccomp/landlock/namespaces) that Secure Validator Mode requires. Local dev network only. EXTRA_NODE_ARGS is appended to every node.
+# (seccomp/landlock/namespaces) that Secure Validator Mode requires. Local dev network only.
+# EXTRA_NODE_ARGS is appended to every node's arguments.
 # GEN_CHAINSPEC_BIN runs a built gen-chainspec instead of `cargo run` (the Docker image sets it).
 # Stop with network/stop-network.sh; stop/start single nodes with network/node-ctl.sh.
 
@@ -51,7 +54,7 @@ while [ $# -gt 0 ]; do
 		--regen) REGEN=true; shift ;;
 		--wait-beefy) WAIT_BEEFY="$2"; shift 2 ;;
 		--no-wait) WAIT_BEEFY=0; shift ;;
-		-h|--help) sed -n '3,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) die "unknown argument: $1" ;;
 	esac
 done
@@ -59,7 +62,7 @@ done
 SEEDS=(alice bob charlie dave eve ferdie)
 [[ "$N" =~ ^[1-6]$ ]] || die "-n must be 1..6 (dev seeds alice..ferdie), got $N"
 [ -x "$POLKADOT" ] || die "polkadot binary not found at $POLKADOT
-build it with: cargo build -p polkadot --release --features bls-beefy-experimental,fast-runtime"
+build it in ../polkadot-sdk with: cargo build -p polkadot --release --features bls-beefy-experimental,fast-runtime"
 POLKADOT="$(cd "$(dirname "$POLKADOT")" && pwd)/$(basename "$POLKADOT")"
 mkdir -p "$NET_DIR"
 NET_DIR="$(cd "$NET_DIR" && pwd)"

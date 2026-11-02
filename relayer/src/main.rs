@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The relayer binary: reads BEEFY justifications from a node, proves them and submits them to a
-//! sink (the light client). Exit status 0 after Ctrl-C/SIGTERM, 1 on a fatal error or a second
-//! signal.
+//! sink (the light client). Exit status 0 after Ctrl-C/SIGTERM; 1 on any error (at startup or
+//! while relaying) or on a second signal.
 
 use std::{io::IsTerminal, process::ExitCode};
 
@@ -27,7 +27,8 @@ struct Args {
 	/// The sink's WebSocket RPC endpoint (the light client).
 	#[arg(long, env = "APK_SINK_URL", default_value = "ws://127.0.0.1:9955")]
 	sink_url: String,
-	/// Seed of the INSECURE setup. The verifier key comes from it and is installed on the sink.
+	/// Seed of the INSECURE setup. The verifier key comes from it and is installed on the sink on
+	/// the relayer's word; in production a real setup will be used instead of creating using seed.
 	#[arg(long, env = "APK_SEED", default_value_t = DEFAULT_SEED)]
 	seed: u64,
 	/// The largest validator set the setup is made for (rounded up to the next supported size).
@@ -69,7 +70,7 @@ async fn main() -> ExitCode {
 }
 
 async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
-	// CPU work (milliseconds for a few hundred keys), kept off the async workers.
+	// CPU work, kept off the async workers.
 	let setup = tokio::task::block_in_place(|| Setup::new(args.seed, args.setup_max_keyset_size))?;
 	tracing::warn!(
 		seed = args.seed,

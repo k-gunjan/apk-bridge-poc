@@ -23,8 +23,9 @@
 //! # What `apk_submit` checks (cheapest first)
 //!
 //! 1. A verifier key and a keyset commitment are installed.
-//! 2. The signed commitment is 48 canonical SCALE bytes with one `"mh"` MMR root, for `block`.
-//! 3. It is newer than the latest verified one, and its validator set id is the installed keyset's.
+//! 2. The signed commitment is 48 canonical SCALE bytes with one `"mh"` MMR root.
+//! 3. Its block is newer than the latest verified one, and its validator set id is the installed
+//!    keyset's.
 //! 4. The public input's bitmask has one bit per validator, and at least BEEFY's threshold are set.
 //! 5. The aggregate signature: `e(asig + t·apk_G1, g2) == e(H(m) + t·g1, apk_G2)`, with `H(m)`
 //!    computed here from the signed commitment, never taken from the payload.
@@ -33,10 +34,10 @@
 //!
 //! # Trusted set-up (proof of concept only)
 //!
-//! The verifier key and the keyset commitments are installed by whoever calls the methods, here the
-//! relayer, and trusted. In production the verifier key and the initial keyset commitment are set by
-//! an on-chain referendum, and each later keyset commitment is accepted only with an APK proof (like
-//! a BEEFY justification) that the current validator set approved the next one.
+//! The verifier key and the keyset commitments are installed by whoever calls the methods, here
+//! the relayer, and trusted. In production the verifier key and the initial keyset commitment are
+//! set by an on-chain referendum, and each later keyset commitment is accepted only with an APK
+//! proof (like a BEEFY justification) that the current validator set approved the next one.
 //!
 //! Each keyset commitment is installed with its validator set id. Set ids only grow: an older id is
 //! refused, and the same id again only with the same commitment (a relayer restart re-sends it).
@@ -178,7 +179,8 @@ impl State {
 		}
 	}
 
-	/// Trusted in this PoC (see the crate docs); only the set id order is enforced.
+	/// Trusted in this PoC (see the crate docs); only checked to be a keyset commitment, with set
+	/// ids that never decrease (the same id again only with the same commitment).
 	fn set_keyset_commitment(&mut self, set_id: u64, commitment: Vec<u8>) -> Outcome {
 		let size = match apk::keyset_size(&commitment) {
 			Ok(n) => n,
@@ -222,12 +224,6 @@ impl State {
 
 		let info = node::decode_commitment(&p.signed_commitment)
 			.map_err(|e| format!("signed commitment: {e}"))?;
-		if info.block != p.block {
-			return Err(format!(
-				"payload says #{} but the signed commitment is for #{}",
-				p.block, info.block
-			));
-		}
 		if let Some(latest) = self.latest.as_ref().filter(|l| info.block <= l.block) {
 			return Err(format!("#{} is not newer than #{}", info.block, latest.block));
 		}
@@ -314,8 +310,10 @@ fn owner(mut requests: mpsc::Receiver<Request>, snapshots: watch::Sender<Snapsho
 				commit(&state, &snapshots, reply, outcome);
 			},
 			Request::Submit(payload, reply) => {
-				let block = payload.block;
-				// For the log only; a public input that does not decode is rejected by `submit`.
+				// For the log only; a commitment or public input that does not decode is rejected
+				// by `submit`.
+				let block =
+					node::decode_commitment(&payload.signed_commitment).ok().map(|i| i.block);
 				let signers = apk::public_input_parts(&payload.public_input)
 					.map_or(0, |(_, bitmask)| bitmask.iter().filter(|b| **b).count());
 				let outcome = state.submit(*payload);

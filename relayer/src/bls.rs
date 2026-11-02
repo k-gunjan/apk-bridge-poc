@@ -8,8 +8,9 @@
 //! proof is over the G1 twins, so a commitment is checked with one pairing equation that ties the
 //! proven apk_G1 to the signature through apk_G2 (see [`verify_aggregate`]).
 //!
-//! This is the only module that uses w3f-bls and arkworks 0.4. Everything it returns is compressed
-//! bytes (zcash encoding, identical in arkworks 0.6).
+//! This is the only module that uses w3f-bls and arkworks 0.4. Its public API exposes no w3f-bls or
+//! arkworks 0.4 type: points enter and leave as compressed bytes (zcash encoding, identical in
+//! arkworks 0.6), and [`Key`] is opaque.
 
 use ark_bls12_381_04::{G1Affine, G1Projective, G2Affine, G2Projective};
 use ark_ec_04::{AffineRepr, CurveGroup};
@@ -22,11 +23,9 @@ use w3f_bls::{
 
 use crate::{G1_LEN, G2_LEN};
 
-/// Length of a paired `ecdsa_bls381` public key: ECDSA 33 ‖ pk_G1 48 ‖ pk_G2 96
-/// (`sp-core/src/paired_crypto.rs:416-421`, `bls.rs:116`).
+/// Length of a paired `ecdsa_bls381` public key: ECDSA 33 ‖ pk_G1 48 ‖ pk_G2 96, in that order.
 pub const PAIRED_PK_LEN: usize = 33 + G1_LEN + G2_LEN;
-/// Length of a paired `ecdsa_bls381` signature: ECDSA 65 ‖ σ 48 ‖ DLEQ proof 64
-/// (`paired_crypto.rs:220-224`, `bls.rs:120`).
+/// Length of a paired `ecdsa_bls381` signature: ECDSA 65 ‖ σ 48 ‖ DLEQ proof 64, in that order.
 pub const PAIRED_SIG_LEN: usize = 65 + G1_LEN + 64;
 
 /// Where the BLS public key starts in a paired key (after the compressed secp256k1 key).
@@ -34,8 +33,7 @@ const PK_G1_AT: usize = 33;
 /// Where σ starts in a paired signature (after the recoverable ECDSA signature).
 const SIG_AT: usize = 65;
 
-/// The w3f-bls message context the node signs with: `Message::new(b"", message)`
-/// (`sp-core/src/bls.rs:224`).
+/// The w3f-bls message context the node signs with: `Message::new(b"", message)`.
 const CONTEXT: &[u8] = b"";
 
 /// Errors of this module. Bad bytes always end up here, never in a panic.
@@ -70,15 +68,14 @@ pub enum Error {
 ///
 /// That pk_G1 and pk_G2 share one secret is not checked per key: providing valid keys is the
 /// network's job, and the relayer relies on it. The chain checks a proof of possession binding both
-/// halves whenever keys are set (`pallet_session::set_keys`, `frame/session/src/lib.rs:707`), and
+/// halves whenever keys are set (`pallet_session::set_keys`), and
 /// the genesis keys of this PoC's network are derived from the node's own dev seeds with the node's
 /// own key type (`network/gen-chainspec`), so both halves always share the secret.
 ///
-/// What a key whose halves disagree would do (it can only enter through unchecked genesis keys):
-/// the node would not catch it (it checks votes against pk_G1 only), and every commitment it signs
-/// would fail [`aggregate`]'s pairing check, which cannot tell which signer is at fault. That
-/// would stop relaying for its whole set (liveness), never let a bad aggregate through (safety).
-/// It is not a concern here and is not worked around (no per-signer check and re-aggregation).
+/// A key whose halves disagree (possible only through unchecked genesis keys) is not caught by the
+/// node, which checks votes against pk_G1, and makes every commitment it signs fail
+/// [`aggregate`]'s pairing check without naming the signer: relaying stops for that set
+/// (liveness), but no bad aggregate passes (safety). This is not worked around.
 #[derive(Debug, Clone)]
 pub struct Key {
 	pk_g1: G1Affine,
@@ -127,8 +124,7 @@ pub struct Aggregate {
 	pub apk_g2: [u8; G2_LEN],
 }
 
-/// BEEFY's signature threshold, `n - (n-1)/3` (`client/consensus/beefy/src/round.rs:141-144`),
-/// which equals `⌊2n/3⌋ + 1`. 0 for `n = 0`.
+/// BEEFY's signature threshold, `n - (n-1)/3`, which equals `⌊2n/3⌋ + 1`. 0 for `n = 0`.
 #[inline]
 pub fn threshold(n: usize) -> usize {
 	n - n.saturating_sub(1) / 3
@@ -138,15 +134,15 @@ pub fn threshold(n: usize) -> usize {
 ///
 /// `keys` and `signatures` are in on-chain authority order (never sorted); slot `i` is validator
 /// `i`'s 177-byte paired signature, or `None` if it did not sign. `message` is the SCALE-encoded
-/// `Commitment`: the BLS half signs it raw, not hashed (`paired_crypto.rs:224`).
+/// `Commitment`: the BLS half signs it raw, not hashed.
 ///
 /// The per-signature DLEQ proofs are not checked: the node verified every vote before putting it
 /// into a justification, and any bad σ makes the aggregate check below fail, which rejects the
 /// whole commitment (no signer is dropped and retried; see [`Key`]).
 ///
-/// Errors: [`Error::EmptyKeyset`], [`Error::LengthMismatch`], [`Error::BelowThreshold`] (checked
-/// before any point is parsed), [`Error::InvalidPoint`] (a σ), [`Error::Identity`] (the signers'
-/// keys sum to the identity) and [`Error::AggregateCheck`].
+/// Errors, in check order: [`Error::LengthMismatch`], [`Error::EmptyKeyset`],
+/// [`Error::BelowThreshold`] (all three before any point is parsed), [`Error::InvalidPoint`] (a σ),
+/// [`Error::Identity`] (apk_G1 or apk_G2 is the identity) and [`Error::AggregateCheck`].
 pub fn aggregate(
 	keys: &[Key],
 	signatures: &[Option<[u8; PAIRED_SIG_LEN]>],
@@ -223,8 +219,7 @@ pub fn verify_aggregate(
 }
 
 /// TinyBLS381 `H(m)`, compressed: the WB map with `DefaultFieldHasher<Sha256, 128>` and DST `[1]`
-/// (w3f-bls `engine.rs:417-427`) over `"BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_" ‖ "" ‖ m`
-/// (w3f-bls `lib.rs:212-236`).
+/// over `"BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_" ‖ "" ‖ m`.
 pub fn hash_to_g1(message: &[u8]) -> [u8; G1_LEN] {
 	let h = Message::new(CONTEXT, message).hash_to_signature_curve::<TinyBLS381>();
 	g1_bytes(&h.into_affine())
@@ -232,7 +227,7 @@ pub fn hash_to_g1(message: &[u8]) -> [u8; G1_LEN] {
 
 /// The pairing equation through w3f-bls itself, so `t` is exactly w3f-bls's:
 /// `DefaultFieldHasher<Sha256>` with an empty DST over `H(m) ‖ apk_G2 ‖ apk_G1 ‖ asig`, all
-/// compressed (`verifiers.rs:205-275`).
+/// compressed.
 fn aggregate_check(message: &[u8], asig: G1Affine, apk_g1: G1Affine, apk_g2: G2Affine) -> bool {
 	let mut agg = SignatureAggregatorAssumingPoP::<TinyBLS381>::new(Message::new(CONTEXT, message));
 	agg.add_signature(&Signature(asig.into_group()));
@@ -263,9 +258,9 @@ fn check_len(what: &'static str, bytes: &[u8], expected: usize) -> Result<(), Er
 
 /// Copies `bytes[from..from + N]`.
 ///
-/// Never panics: every caller passes a slice whose length it has checked or that is a fixed
-/// array, with `from + N` within it: `PK_G1_AT + 48` and `PK_G1_AT + 48 + 96` = 177 for a checked
-/// paired key, `SIG_AT + 48` = 113 ≤ 177 for a paired signature.
+/// Never panics: every caller passes a length-checked paired key (reads end at `PK_G1_AT + 48` =
+/// 81 and `81 + 96` = 177) or a fixed 177-byte paired signature (the read ends at `SIG_AT + 48` =
+/// 113).
 #[inline]
 fn take<const N: usize>(bytes: &[u8], from: usize) -> [u8; N] {
 	let mut out = [0u8; N];
@@ -277,8 +272,8 @@ fn take<const N: usize>(bytes: &[u8], from: usize) -> [u8; N] {
 /// canonical encoding (it must re-encode to the same bytes).
 ///
 /// The canonical check matters for the identity: ark-bls12-381 0.4 returns the identity as soon
-/// as the infinity flag is set, without looking at the other flag or the remaining bytes
-/// (`ark-bls12-381-0.4.0/src/curves/util.rs:107-109`), so `0xe0…` or `0xc0‖garbage` would parse.
+/// as the infinity flag is set, without looking at the other flag or the remaining bytes, so
+/// `0xe0…` or `0xc0‖garbage` would parse.
 /// arkworks 0.6 accepts only `0xc0‖0…`.
 fn parse_g1(what: &'static str, bytes: &[u8; G1_LEN]) -> Result<G1Affine, Error> {
 	let p = G1Affine::deserialize_with_mode(&bytes[..], Compress::Yes, Validate::Yes)
@@ -300,7 +295,7 @@ fn parse_g2(what: &'static str, bytes: &[u8; G2_LEN]) -> Result<G2Affine, Error>
 }
 
 /// Never panics: a compressed BLS12-381 G1 point, the identity included, is exactly
-/// `G1_LEN` = 48 bytes (`ark-bls12-381-0.4.0/src/curves/g1.rs:136-142`, `serialized_size`), and
+/// `G1_LEN` = 48 bytes (its `serialized_size`), and
 /// serializing into a slice fails only if the slice is shorter than that. A test checks both sizes.
 #[inline]
 fn g1_bytes(p: &G1Affine) -> [u8; G1_LEN] {
@@ -310,7 +305,7 @@ fn g1_bytes(p: &G1Affine) -> [u8; G1_LEN] {
 }
 
 /// Never panics: as [`g1_bytes`], a compressed BLS12-381 G2 point is exactly `G2_LEN` = 96
-/// bytes (`ark-bls12-381-0.4.0/src/curves/g2.rs:179`, `serialized_size`).
+/// bytes (its `serialized_size`).
 #[inline]
 fn g2_bytes(p: &G2Affine) -> [u8; G2_LEN] {
 	let mut out = [0u8; G2_LEN];

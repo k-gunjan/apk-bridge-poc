@@ -11,8 +11,8 @@
 //! Every call answers with an [`Outcome`]:
 //! - the two set-up calls with [`Outcome::Success`] or [`Outcome::Rejected`];
 //! - a submission with [`Outcome::Verified`] or [`Outcome::Rejected`] (the light client verifies
-//!   on the spot); a contract sink would answer [`Outcome::Accepted`] once its transaction is in
-//!   the pool, the verdict coming later.
+//!   on the spot); [`Outcome::Accepted`] (taken, verdict pending) is for a sink that verifies
+//!   later.
 //!
 //! Any other answer is off-protocol for that call.
 //!
@@ -22,7 +22,7 @@
 //! - `apk_setKeysetCommitment([setId, "0x…"])` → the same. The sink holds only the latest
 //!   keyset: a signed commitment verifies only if it names that keyset's set id (any other id is
 //!   rejected), and set ids only grow;
-//! - `apk_submit([{"block", "signedCommitment", "publicInput", "proof", "apkG2", "asigG1"}])` →
+//! - `apk_submit([{"signedCommitment", "publicInput", "proof", "apkG2", "asigG1"}])` →
 //!   `{"outcome": "verified" | "accepted"}` or `{"outcome": "rejected", "reason": "…"}`;
 //! - `apk_status([])` → `{"setId": n | null, "keysetSize": n | null, "lastBlock": n | null}`;
 //! - `apk_getCommitment([])` → `null` or `{"block", "setId", "signedCommitment"}`, the latest
@@ -49,27 +49,24 @@ const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// (arkworks compressed) as one hex string. Result: [`Outcome::Success`] or [`Outcome::Rejected`].
 /// Trusted in this PoC, see the [module docs](self).
 pub const SET_VERIFIER_KEY: &str = "apk_setVerifierKey";
-/// JSON-RPC method: set the keyset commitment of a validator set. Trusted in this PoC, see the
+/// JSON-RPC method: set the keyset commitment of a validator set. Params: `[setId, "0x…"]`, the
+/// validator set id and the commitment (arkworks compressed) as a hex string. Result:
+/// [`Outcome::Success`] or [`Outcome::Rejected`]. Trusted in this PoC, see the
 /// [module docs](self).
-/// Params: `[setId, "0x…"]`, the validator set id and the commitment (arkworks compressed) as a hex
-/// string. Result: [`Outcome::Success`] or [`Outcome::Rejected`].
 pub const SET_KEYSET_COMMITMENT: &str = "apk_setKeysetCommitment";
 /// JSON-RPC method: submit one justification. Params: `[RelayPayload]`. Result:
 /// [`Outcome::Verified`], [`Outcome::Accepted`] or [`Outcome::Rejected`].
 pub const SUBMIT: &str = "apk_submit";
 /// JSON-RPC method: what the sink holds. Params: `[]`. Result: [`Status`].
 pub const STATUS: &str = "apk_status";
-/// JSON-RPC method: the latest verified commitment. Params: `[]`. Result: `null` or
+/// JSON-RPC method: the latest verified signed commitment. Params: `[]`. Result: `null` or
 /// [`VerifiedCommitment`].
 pub const GET_COMMITMENT: &str = "apk_getCommitment";
 
-/// Everything the verifier needs for one justification, as sent over the wire (bytes as `0x` hex).
+/// Everything the sink needs for one justification, as sent over the wire (bytes as `0x` hex).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RelayPayload {
-	/// The block the signed commitment finalizes (also inside `signed_commitment`; a verifier
-	/// checks they agree).
-	pub block: u32,
 	/// The 48-byte SCALE BEEFY `Commitment` the validators signed: the message, without the
 	/// signatures.
 	#[serde(with = "hex_bytes")]
@@ -117,8 +114,8 @@ pub struct Status {
 	pub last_block: Option<u32>,
 }
 
-/// The latest commitment a sink verified: the block and its signed commitment together, so a
-/// reader never sees one without the other.
+/// The latest signed commitment a sink verified, with its block and set id, so a reader never sees
+/// one without the other.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VerifiedCommitment {
@@ -137,13 +134,13 @@ pub enum Error {
 	/// Connecting failed.
 	#[error("cannot connect to the sink at {url}: {reason}")]
 	Connect { url: String, reason: String },
-	/// A call failed: the connection is gone, or the sink answered off-protocol (an answer that
-	/// is not the expected JSON).
+	/// A call failed: the connection is gone, the sink answered with a JSON-RPC error, or its
+	/// answer is not the expected JSON (off-protocol).
 	#[error("sink {method}: {source}")]
 	Rpc { method: &'static str, source: subxt_rpcs::Error },
 }
 
-/// Where proofs go. The relay is generic over it; a contract sink is another implementation.
+/// Where proofs go. The relay is generic over it; a contract sink would be another implementation.
 pub trait Sink {
 	/// Installs the verifier key the proofs are checked with.
 	///
@@ -268,7 +265,6 @@ mod tests {
 
 	fn payload() -> RelayPayload {
 		RelayPayload {
-			block: 7,
 			signed_commitment: vec![1; 48],
 			public_input: vec![2; 72],
 			proof: vec![3; 773],
@@ -280,7 +276,7 @@ mod tests {
 	#[test]
 	fn wire_format() {
 		let json = serde_json::to_value(payload()).unwrap();
-		assert_eq!(json["block"], 7);
+		assert_eq!(json["signedCommitment"], format!("0x{}", "01".repeat(48)));
 		assert_eq!(json["apkG2"], format!("0x{}", "04".repeat(96)));
 		assert_eq!(serde_json::from_value::<RelayPayload>(json).unwrap(), payload());
 		assert_eq!(

@@ -10,7 +10,7 @@
     true
   ],
   "block": 121,
-  "description": "t for the TinyBLS381 aux-key aggregate check (w3f-bls verifiers.rs:252-260): t = hash_to_field<Fr, DefaultFieldHasher<Sha256>, DST = empty>(h || apk_g2 || apk_g1 || asig_g1)[0]; all points compressed (zcash). Checked equation: e(asig + t*apk_g1, g2) == e(h + t*g1, apk_g2). Source: justifications[0] of beefy-justifications.json. Recomputed and checked by the t_vector test in src/bls/tests.rs.",
+  "description": "t for the TinyBLS381 aux-key aggregate check (w3f-bls verify_using_aggregated_auxiliary_public_keys): t = hash_to_field<Fr, DefaultFieldHasher<Sha256>, DST = empty>(h || apk_g2 || apk_g1 || asig_g1)[0]; all points compressed (zcash). Checked equation: e(asig + t*apk_g1, g2) == e(h + t*g1, apk_g2). Source: justifications[0] of beefy-justifications.json. Recomputed and checked by the t_vector test in src/bls/tests.rs.",
   "encoded_commitment": "0x046d68802f724d5e885452ab870b0abbb57f88ebf068b8941e8efc60aca3921833a946c7790000000600000000000000",
   "h": "0xb44a6eb2d0e75b3e0d4a793ec76f5c71f8ab550b62fa46bbaf9283803b7e433c963687215aecbb9adeeed61eef27cf47",
   "hash_input": "0xb44a6eb2d0e75b3e0d4a793ec76f5c71f8ab550b62fa46bbaf9283803b7e433c963687215aecbb9adeeed61eef27cf47812072702cdf9034e1c97dd8b6476826ca165fba26ad8b318cd0659b6f44531d9824986f599dadfb35844ccdfd8bbc810acbf4e141897f2074b9aa483132cddf8db7f4642185071b40149d73baacba3ab0aa4e44ac1f5453574a09ef9cb5869b840c58b3a3ca441efacce4f63c85dd471d310a84c8eabc544c6dcd17c91f64b97f9d8a2d74aadcb2a93048dcc5753a3ab477583ae36d749e3c8dfb6c89519ef526ac215c2e149e713cfabe2bdbeba65a9cc97133997fb3bc53cf77f4d7e7f177",

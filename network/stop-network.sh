@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Stops every node recorded in <dir>/network.json (default network/run).
-# Usage: network/stop-network.sh [--dir DIR] [--clean]   (--clean also removes node data and logs)
+# Usage: network/stop-network.sh [--dir DIR] [--clean]
+#   --clean also deletes each node's directory (data, key, log) and network.json; the chain spec
+#   is kept.
 
 set -euo pipefail
 

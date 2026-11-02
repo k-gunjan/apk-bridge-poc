@@ -11,7 +11,7 @@ publish = false
 name = "apk-relayer"
 path = "src/main.rs"
 
-# The light client the relayer submits to in this PoC;
+# The light client (the sink) the relayer submits to in this PoC.
 [[example]]
 name = "rust-light-client"
 path = "examples/rust_light_client.rs"
@@ -32,11 +32,9 @@ codec = { package = "parity-scale-codec", version = "3.7", features = ["derive"]
 clap = { version = "4.5.13", features = ["derive", "env"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
-# The node's own checkout (PR #11149 at a2a2e8216, a sibling of this repository), so keys,
-# signatures and SCALE types are exactly the node's. Cargo.lock was seeded from the node's
-# lockfile to keep w3f-bls & co. on the same versions.
-sp-core = { path = "../../polkadot-sdk/substrate/primitives/core", features = ["bls-experimental", "full_crypto", "std"] }
-sp-consensus-beefy = { path = "../../polkadot-sdk/substrate/primitives/consensus/beefy", features = ["bls-experimental", "std"] }
+# The node's source: polkadot-sdk PR #11149. Cargo.lock pins the branch to commit a2a2e8216.
+sp-core = { git = "https://github.com/paritytech/polkadot-sdk", branch = "skalman--enable-bls-beefy-on-westend", features = ["bls-experimental", "full_crypto", "std"] }
+sp-consensus-beefy = { git = "https://github.com/paritytech/polkadot-sdk", branch = "skalman--enable-bls-beefy-on-westend", features = ["bls-experimental", "std"] }
 
 # BLS (src/bls.rs only): w3f-bls is what sp_core::bls381 wraps, on arkworks 0.4.
 w3f-bls = "=0.1.9"

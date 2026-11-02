@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests of [`crate::bls`], with keys and signatures made by the node's own signing code
+//! Tests of [`crate::bls`], mostly with keys and signatures made by the node's own signing code
 //! (`sp_core::ecdsa_bls381`). The arkworks 0.6 cross-checks recompute results independently of
 //! w3f-bls.
 
@@ -20,8 +20,7 @@ use super::*;
 
 const SIZES: [usize; 5] = [1, 2, 4, 33, 100];
 
-/// SCALE `Commitment<u32>` with an MMR root payload, as the BEEFY worker signs it
-/// (`client/consensus/beefy/src/worker.rs:851-854`).
+/// SCALE `Commitment<u32>` with an MMR root payload, as the BEEFY worker signs it.
 fn commitment(block: u32, set_id: u64, root: u8) -> Vec<u8> {
 	Commitment {
 		payload: Payload::from_single_entry(MMR_ROOT_ID, H256::repeat_byte(root).encode()),
@@ -55,8 +54,7 @@ fn par_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> 
 	})
 }
 
-/// Signs like the node's keystore: `client/keystore/src/local.rs:435`
-/// `pair.sign_with_hasher::<KeccakHasher>(msg)`.
+/// Signs like the node's keystore: `pair.sign_with_hasher::<KeccakHasher>(msg)`.
 fn sign_all(pairs: &[ecdsa_bls381::Pair], message: &[u8]) -> Vec<[u8; PAIRED_SIG_LEN]> {
 	par_map(pairs, |p| sign(p, message))
 }
@@ -321,8 +319,8 @@ fn identity_key_is_rejected() {
 	assert_eq!(Key::from_paired(&bytes).unwrap_err(), Error::Identity { what: "pk_G1" });
 }
 
-/// ark-bls12-381 0.4 decodes anything with the infinity flag as the identity
-/// (`util.rs:107-109`); only the canonical `0xc0‖0…` may pass, as in arkworks 0.6.
+/// ark-bls12-381 0.4 decodes anything with the infinity flag as the identity; only the canonical
+/// `0xc0‖0…` may pass, as in arkworks 0.6.
 #[test]
 fn non_canonical_identity_encodings_are_rejected() {
 	let msg = commitment(3, 3, 3);

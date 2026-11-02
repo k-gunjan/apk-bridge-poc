@@ -28,9 +28,8 @@ async fn client() -> NodeClient {
 	NodeClient::connect(&url()).await.expect("connect (is network/start-network.sh running?)")
 }
 
-/// Decodes a justification, looks up its validator set at its block, and aggregates and checks the
-/// signatures with `bls`, and checks that at least BEEFY's threshold signed. Returns the signer
-/// count.
+/// Decodes a justification, looks up its validator set at its block, aggregates and verifies the signatures
+/// with `bls`, and checks that at least BEEFY's threshold signed. Returns the signer count.
 async fn check(client: &NodeClient, j: &Justification) -> usize {
 	let d = node::decode_justification(&j.proof).expect("decodes");
 	assert_eq!(d.block, j.block);

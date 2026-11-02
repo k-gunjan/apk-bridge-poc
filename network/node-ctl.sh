@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Stops, starts or restarts one node of a network started by start-network.sh, reusing its
 # recorded arguments, database and node key (so its peer id stays the same).
-# Usage: network/node-ctl.sh stop|start|restart|status NAME [--dir DIR]
+# Usage: network/node-ctl.sh stop|start|restart|status NAME [--dir DIR]   (--dir after NAME)
 #   e.g. network/node-ctl.sh stop eve
+# `status` exits 1 when the node is stopped.
 
 set -euo pipefail
 

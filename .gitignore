@@ -1,7 +1,8 @@
 # Build output
 relayer/target/
 
-# The relayer's state and log, written to the directory it runs from
+# The relayer's state (relayer.db, in the directory it runs from) and the log file the README
+# redirects its output to
 relayer.db
 relayer_log.log
 

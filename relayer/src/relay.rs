@@ -4,17 +4,18 @@
 //!
 //! For each justification, in block order:
 //! 1. decode it;
-//! 2. if its validator set id differs from the one in use, look the set up at its block, and
-//!    install its keyset commitment on the sink under the new set id. If the keys differ, the
-//!    keyset is committed to afresh; if they are the same (a session rollover), the commitment in
-//!    use is installed again under the new id. Before the first keyset of a run, the verifier key
-//!    is installed;
-//! 3. aggregate the signatures and check the aggregate (`bls`);
-//! 4. prove the aggregate key (`apk`);
-//! 5. submit, and record the outcome in the store.
+//! 2. skip it if its block is not above the last one submitted, or its set id is below the
+//!    stored one;
+//! 3. if its set id is not the one in use, look the set up at its block and install its keyset
+//!    commitment on the sink under that id (the verifier key first, once per run). Same keys as
+//!    the set in use (a session rollover): the same commitment again; otherwise a new one;
+//! 4. check it against the set, aggregate the signatures and check the aggregate (`bls`);
+//! 5. prove the aggregate key (`apk`);
+//! 6. submit, and store its block as the one to resume after.
 //!
-//! A justification that cannot be relayed (bad data, a set the node does not have, below
-//! threshold, a proving error) is logged and skipped; the next one is tried. A lookup that fails
+//! A justification that cannot be relayed (older than what was relayed, bad data, a set the node
+//! does not have or with an unusable key, below threshold, a proving error) is logged and skipped;
+//! the next one is tried. A lookup that fails
 //! because the node connection dropped is not a reason to skip: [`Handled::Retry`] hands the
 //! justification back, and the supervisor retries it after a backoff, before any later one. What
 //! cannot be recovered from is [`Fatal`] and stops the relayer.
@@ -83,8 +84,8 @@ enum SetReady {
 
 /// The validator set in use.
 struct Active {
-	/// The set, with the id of the latest justification that used it (the id changes every
-	/// session, the keys only when the validators do).
+	/// The set. On a rollover its id moves to the new one (ids change every session, keys only
+	/// when the validators do).
 	set: ValidatorSet,
 	keys: Vec<Key>,
 	keyset: Keyset,
@@ -102,8 +103,8 @@ pub struct Relay<S: Sink> {
 }
 
 impl<S: Sink> Relay<S> {
-	/// A relay with nothing installed yet: the first justification installs its keyset on the
-	/// sink (the sink may have restarted and lost it).
+	/// A relay with nothing installed yet: the first justification installs the verifier key and
+	/// its keyset on the sink (the sink may have restarted and lost them).
 	pub fn new(node: NodeClient, sink: S, setup: Setup, store: Store) -> Self {
 		Self { node, sink, setup, store, active: None, verifier_key_installed: false }
 	}
@@ -124,10 +125,9 @@ impl<S: Sink> Relay<S> {
 				return Ok(Handled::Done);
 			},
 		};
-		// The source delivers blocks in increasing order; this keeps the relay (and the sink) from
-		// ever going back to an older commitment or validator set even if that changed. The set id
-		// floor is the stored one, so it holds across restarts (a backfill may replay a skipped
-		// justification of a set older than the one the sink has).
+		// Never go back: the source delivers blocks in increasing order, but after a restart a
+		// backfill may replay a justification already relayed or skipped. The set id floor is the
+		// stored one, so it holds across restarts (the sink only takes set ids that grow).
 		let installed_set_id = self.store.state().set_id;
 		if d.block <= self.last_block() || installed_set_id.is_some_and(|id| d.set_id < id) {
 			tracing::warn!(
@@ -174,7 +174,6 @@ impl<S: Sink> Relay<S> {
 		let prove_ms = started.elapsed().as_millis();
 
 		let payload = RelayPayload {
-			block: d.block,
 			signed_commitment: d.signed_commitment.to_vec(),
 			public_input: proof.public_input,
 			proof: proof.proof,
@@ -191,8 +190,9 @@ impl<S: Sink> Relay<S> {
 			},
 			outcome => outcome,
 		};
-		// Recorded first: the store caps a rejection reason, and the log shows the capped copy.
 		let submit_ms = submitted.elapsed().as_millis();
+		// Recorded before logging: the store caps a rejection reason, and the log shows the
+		// capped copy.
 		let outcome = self.store.record(d.block, outcome)?;
 		let signers = format!(
 			"{}/{}",
@@ -227,7 +227,8 @@ impl<S: Sink> Relay<S> {
 		Ok(Handled::Done)
 	}
 
-	/// Makes the validator set that signed `d` the active one. [`SetReady::Skip`] if the
+	/// Makes the validator set that signed `d` the active one, installing the verifier key (once
+	/// per run) and its keyset on the sink. [`SetReady::Skip`] if the
 	/// justification has to be skipped (the node has no such set, or the keys are unusable),
 	/// [`SetReady::Retry`] if the node connection dropped during the lookup.
 	async fn use_set_of(
@@ -317,9 +318,9 @@ impl<S: Sink> Relay<S> {
 		Ok(SetReady::Yes)
 	}
 
-	/// Installs `keyset`'s commitment on the verifier (sink) for set `set_id`; the caller logs it. Trusted in this PoC (see the
-	/// module docs): in production the first one comes from an on-chain referendum and each later
-	/// one needs an APK proof that the current set approved it.
+	/// Installs `keyset`'s commitment on the sink for set `set_id`; the caller logs it. Trusted in
+	/// this PoC (see the module docs): in production the first one comes from an on-chain
+	/// referendum and each later one needs an APK proof that the current set approved it.
 	///
 	/// The set id is stored first, so the stored floor is never below the sink's (a crash between
 	/// the two leaves the floor one set ahead, which only skips older justifications).

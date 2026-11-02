@@ -304,8 +304,8 @@ fn max_keyset_size_is_exact_and_enforced() {
 
 /// Known answer for the default seed: if a dependency upgrade (e.g. `rand`'s `StdRng`, used inside
 /// `InsecureSetup`) changes the generated parameters, this fails instead of the relayer and the
-/// light client silently disagreeing. (The digest is the one the earlier 128-key SRS file had: the
-/// verifier key does not depend on the size.)
+/// light client silently disagreeing. (The verifier key does not depend on the size, so a setup for
+/// one key suffices.)
 #[test]
 fn default_seed_known_answer() {
 	let setup = Setup::new(DEFAULT_SEED, 1).unwrap();

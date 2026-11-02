@@ -1,8 +1,7 @@
 # Local BLS-BEEFY network
 
 Scripts that start a local `westend-local` network whose validators sign BEEFY commitments with
-paired `ecdsa_bls381` keys. They need bash, curl and python3 on Linux (in the dev container:
-`docker exec -it apk_linux_container bash`, then `cd /app/apk-bridge-poc`).
+paired `ecdsa_bls381` keys. They need bash, curl and python3 on Linux (on macOS, run them in a Linux container).
 
 ## 1. Build the node
 

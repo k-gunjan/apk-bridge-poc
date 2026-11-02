@@ -28,8 +28,7 @@ use crate::bls::{PAIRED_PK_LEN, PAIRED_SIG_LEN};
 pub type H256 = sp_core::H256;
 
 /// Length of the SCALE `Commitment` with one `"mh"` payload: compact(1) 1 ‖ id 2 ‖ compact(32) 1 ‖
-/// root 32 ‖ block `u32` 4 ‖ set id `u64` 8. These are the bytes the validators sign
-/// (`client/consensus/beefy/src/worker.rs:851-854`).
+/// root 32 ‖ block `u32` 4 ‖ set id `u64` 8. These are the bytes the validators sign.
 pub const COMMITMENT_LEN: usize = 48;
 
 const SUBSCRIBE: &str = "beefy_subscribeJustifications";
@@ -56,10 +55,10 @@ pub enum Error {
 	/// A subscription ended.
 	#[error("{0} subscription ended")]
 	SubscriptionEnded(&'static str),
-	/// Bytes from the node that do not SCALE-decode.
+	/// Bytes that do not SCALE-decode.
 	#[error("cannot decode {what}: {source}")]
 	Decode { what: &'static str, source: codec::Error },
-	/// A justification that decodes but does not re-encode to the same bytes.
+	/// Bytes that decode but do not re-encode to the same bytes (a justification or a commitment).
 	#[error("{0}: non-canonical encoding")]
 	NonCanonical(&'static str),
 	/// Not hex.
@@ -117,8 +116,7 @@ pub struct DecodedJustification {
 	pub set_id: u64,
 	/// The SCALE-encoded commitment: exactly the bytes the BLS half signs.
 	pub signed_commitment: [u8; COMMITMENT_LEN],
-	/// One slot per validator, in on-chain order
-	/// (`primitives/consensus/beefy/src/commitment.rs:165-167`).
+	/// One slot per validator, in on-chain order.
 	///
 	/// The number of slots is what the proof itself states;
 	/// [`DecodedJustification::check_against`] compares it with the real validator set.
@@ -149,10 +147,10 @@ impl DecodedJustification {
 /// Decodes a SCALE `VersionedFinalityProof::V1(SignedCommitment)`, as
 /// `beefy_subscribeJustifications` and the `BEEF` block justification carry it.
 ///
-/// Checks: the bytes decode completely and re-encode to the same bytes (the compact encoding,
-/// `commitment.rs:196`, silently accepts a signer bitfield that disagrees with the number of
-/// signatures; the round trip rejects that); the payload is exactly one `"mh"` entry with a
-/// 32-byte MMR root; the commitment is 48 bytes; every signature is 177 bytes.
+/// Checks: the bytes decode completely and re-encode to the same bytes (the compact encoding's
+/// `unpack` silently accepts a signer bitfield that disagrees with the number of signatures; the
+/// round trip rejects that); the payload is exactly one `"mh"` entry with
+/// a 32-byte MMR root; the commitment is 48 bytes; every signature is 177 bytes.
 pub fn decode_justification(bytes: &[u8]) -> Result<DecodedJustification, Error> {
 	let VersionedFinalityProof::V1(signed) = decode_proof(bytes)?;
 	let commitment = signed.commitment;
@@ -219,8 +217,8 @@ pub fn decode_commitment(bytes: &[u8]) -> Result<CommitmentInfo, Error> {
 
 /// Checks that the payload is exactly one `"mh"` entry with 32 bytes, and returns that root.
 fn check_payload(commitment: &sp_consensus_beefy::Commitment<u32>) -> Result<[u8; 32], Error> {
-	// `Payload`'s entries are private; its SCALE form is `Vec<([u8; 2], Vec<u8>)>`
-	// (`payload.rs:55`), so decode that to see all of them.
+	// `Payload`'s entries are private; its SCALE form is `Vec<([u8; 2], Vec<u8>)>`, so decode that
+	// to see all of them.
 	let entries = Vec::<([u8; 2], Vec<u8>)>::decode_all(&mut &commitment.payload.encode()[..])
 		.map_err(Error::decode("Payload"))?;
 	match entries.as_slice() {
@@ -283,9 +281,9 @@ fn decode_hex(s: &str) -> Result<Vec<u8>, Error> {
 /// A JSON-RPC client over subxt's reconnecting WebSocket client, connected within
 /// `CONNECT_TIMEOUT`.
 ///
-/// The bound is needed: the first connection retries with an endless backoff (`subxt-rpcs`
-/// `reconnecting_rpc_client/mod.rs:328-333`), so without it an endpoint that is down would make
-/// this wait forever. The error is the client's message, as text.
+/// The bound is needed: the reconnecting client's first connection retries with an endless
+/// backoff, so without it an endpoint that is down would make this wait forever. The error is
+/// the client's message, as text.
 async fn connect_ws(url: &str) -> Result<RpcClient, String> {
 	let build = ReconnectingRpcClient::builder()
 		.retry_policy(ExponentialBackoff::from_millis(10).max_delay(Duration::from_secs(10)))
@@ -390,7 +388,7 @@ impl NodeClient {
 	}
 
 	/// The BEEFY justification stored in a block, if it has one. Session-start blocks always do;
-	/// the node also stores the justification of every block it finalizes (`worker.rs:735`).
+	/// the node also stores the justification of every block it finalizes.
 	pub async fn stored_justification(&self, hash: H256) -> Result<Option<Vec<u8>>, Error> {
 		let block: SignedBlock = self
 			.request::<Option<SignedBlock>>("chain_getBlock", rpc_params![hash])
@@ -411,7 +409,7 @@ impl NodeClient {
 	/// The state of a block always holds the set that signs it, session boundaries included: the
 	/// pallet deposits the new set's `AuthoritiesChange` digest in the first block of a session,
 	/// with the new set already in its state, and the BEEFY worker starts that set's session at
-	/// that very block (`client/consensus/beefy/src/worker.rs:561-563`), so the new set signs it.
+	/// that very block, so the new set signs it.
 	pub async fn validator_set(&self, hash: H256, set_id: u64) -> Result<ValidatorSet, Error> {
 		let hex: String =
 			self.request("state_call", rpc_params!["BeefyApi_validator_set", "0x", hash]).await?;
@@ -507,20 +505,20 @@ enum Exit {
 
 /// The source loop. Emits each justification once, in increasing block order, to `tx`.
 ///
-/// 1. Subscribe to `beefy_subscribeJustifications` first, so nothing finalized during the backfill
-///    is lost (it waits on the subscription).
-/// 2. Backfill: every justification stored in blocks `last_forwarded + 1 ..= BEEFY head`. Each block
-///    costs two RPCs, and this runs after every resubscribe, so on a longer gap only the last
-///    `max_backfill` blocks, `head - max_backfill + 1 ..= head`, are scanned (none for 0; older
-///    justifications are not relayed; a validator-set change is still seen at the next
-///    justification of the new set).
+/// 1. Subscribe to `beefy_subscribeJustifications` first, so justifications finalized during the
+///    backfill queue on the subscription.
+/// 2. Backfill the stored justifications of `last_forwarded + 1 ..= BEEFY head`, capped to the last
+///    `max_backfill` blocks (none for 0); older ones are not relayed, and a set change among them
+///    is seen at the new set's next justification. Each block costs two RPCs, and this runs after
+///    every resubscribe.
 /// 3. Stream live items.
 ///
-/// An item is sent only if its block is above `last_forwarded`, which then moves to it: no duplicates
-/// across backfill, live and resubscribe. A live item that does not decode is skipped with a
-/// warning: the node stores the same bytes in the block (`worker.rs:735,741`), so re-reading it
-/// would not help. On any interruption it waits `backoff` and starts again. Every wait is on the
-/// stream, an RPC, the channel, the backoff or `cancel`: no polling.
+/// An item is sent only if its block is above `last_forwarded`, which then moves to it: no
+/// duplicates across backfill, live and resubscribe. A live item that does not decode is skipped
+/// with a warning: the node stores the same bytes in the block that it sends to subscribers, so
+/// re-reading it would not help. On any interruption it
+/// waits `backoff` and starts again. Every wait is on the stream, an RPC, the channel, the backoff
+/// or `cancel`: no polling.
 ///
 /// `last_forwarded` is the last block already handled (0 on a fresh start). Returns when `cancel`
 /// fires or the receiver of `tx` is dropped.

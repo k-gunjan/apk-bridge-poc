@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The relayer's local store: where to resume and the keyset it last installed. A small redb
+//! The relayer's local store: where to resume, and the set id and keyset hash it last sent to the
+//! sink. A small redb
 //! key-value file; every change is one transaction, so a crash leaves the old or the new values,
 //! never a mix.
 
@@ -37,9 +38,9 @@ pub enum Error {
 pub struct State {
 	/// The last block submitted; the relayer resumes after it. 0 if none.
 	pub last_block: u32,
-	/// [`crate::apk::keyset_hash`] of the keyset last installed on the sink. For logs and
-	/// operators only: the relayer installs the keyset again after every restart, because the
-	/// sink may have restarted too.
+	/// [`crate::apk::keyset_hash`] of the keyset last sent to the sink, written with `set_id` just
+	/// before installing it. For logs and operators only: the relayer installs the keyset again
+	/// after every restart, because the sink may have restarted too.
 	pub keyset_hash: Option<[u8; 32]>,
 	/// The validator set id last installed on the sink (written just before installing it). The
 	/// relay skips anything signed by an older set, also after a restart: the sink only takes set

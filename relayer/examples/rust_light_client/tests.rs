@@ -40,7 +40,6 @@ fn payload(
 	let a = bls::aggregate(keys, signatures, commitment).unwrap();
 	let proof = apk::prove(setup(), keyset, &a.apk_g1, &a.bitmask).unwrap();
 	RelayPayload {
-		block: node::decode_commitment(commitment).unwrap().block,
 		signed_commitment: commitment.to_vec(),
 		public_input: proof.public_input,
 		proof: proof.proof,
@@ -81,6 +80,11 @@ fn fixture() -> &'static (Vec<u8>, Vec<RelayPayload>) {
 /// The validator set id `p` was signed by.
 fn set_id(p: &RelayPayload) -> u64 {
 	node::decode_commitment(&p.signed_commitment).unwrap().set_id
+}
+
+/// The block `p`'s signed commitment finalizes.
+fn block(p: &RelayPayload) -> u32 {
+	node::decode_commitment(&p.signed_commitment).unwrap().block
 }
 
 /// The verifier key and `commitment` as set `set_id`'s keyset.
@@ -139,20 +143,20 @@ fn captured_commitments_verify_in_order_and_not_again() {
 	assert!(first < last, "the fixture spans a session rollover");
 	for p in payloads {
 		if set_id(p) != state.keyset.as_ref().unwrap().set_id {
-			// The rollover: the relayer installs the same commitment under the new set id.
+			// The rollover: the relayer installs the same keyset commitment under the new set id.
 			let outcome = state.set_keyset_commitment(set_id(p), fixture().0.clone());
 			assert_eq!(outcome, Outcome::Success);
 		}
-		assert_eq!(state.submit(p.clone()), Outcome::Verified, "#{}", p.block);
+		assert_eq!(state.submit(p.clone()), Outcome::Verified, "#{}", block(p));
 		let latest = state.latest.as_ref().unwrap();
-		assert_eq!((latest.block, &latest.signed_commitment), (p.block, &p.signed_commitment));
+		assert_eq!((latest.block, &latest.signed_commitment), (block(p), &p.signed_commitment));
 	}
 	let last = payloads.last().unwrap();
 	assert_eq!(state.latest.as_ref().unwrap().set_id, set_id(last));
 	// A replay, and an older one, are not newer.
 	assert_rejected(state.submit(last.clone()), "not newer");
 	assert_rejected(state.submit(payloads[0].clone()), "not newer");
-	assert_eq!(state.latest.as_ref().unwrap().block, last.block);
+	assert_eq!(state.latest.as_ref().unwrap().block, block(last));
 }
 
 #[test]
@@ -194,8 +198,8 @@ fn keyset_commitments_are_checked_and_set_ids_only_grow() {
 	assert_eq!(state.snapshot().keyset, Some((9, 7)));
 }
 
-/// A commitment verifies only against the keyset installed for the set id it names, even when the
-/// keys are the same.
+/// A signed commitment verifies only against the keyset installed for the set id it names, even
+/// when the keys are the same.
 #[test]
 fn a_commitment_of_another_set_id_is_rejected() {
 	let p = &fixture().1[0];
@@ -231,7 +235,6 @@ fn tampered_payloads_are_rejected() {
 
 	let cases: Vec<(&str, RelayPayload, &str)> = vec![
 		("short commitment", with(&|p| p.signed_commitment.truncate(47)), "signed commitment: "),
-		("block field", with(&|p| p.block += 1), "payload says"),
 		("public input", with(&|p| p.public_input = vec![0; 5]), "public input: "),
 		("short asig", with(&|p| p.asig_g1.truncate(47)), "asig_G1 is 47 bytes"),
 		("short apk_G2", with(&|p| p.apk_g2.truncate(95)), "apk_G2 is 95 bytes"),
@@ -296,7 +299,6 @@ fn below_threshold_is_rejected() {
 	let bitmask: Vec<bool> = (0..7).map(|i| signers.contains(&i)).collect();
 	let proof = apk::prove(setup(), &keyset, &a.apk_g1, &bitmask).unwrap();
 	let p = RelayPayload {
-		block: 40,
 		signed_commitment: message,
 		public_input: proof.public_input,
 		proof: proof.proof,
@@ -317,7 +319,7 @@ fn below_threshold_is_rejected() {
 
 // ------------------------------------------------------------------------------ the server
 
-/// Also on a single-threaded runtime: verifying happens on the owner thread, not on the runtime.
+/// Runs on a single-threaded runtime: verifying happens on the owner thread, not on the runtime.
 #[tokio::test]
 async fn rpc_round_trip_with_the_relayers_sink() {
 	let (addr, server, mut owner) = start("127.0.0.1:0".parse().unwrap()).await.unwrap();
@@ -358,18 +360,19 @@ async fn rpc_round_trip_with_the_relayers_sink() {
 			let outcome = sink.set_keyset_commitment(installed, keyset).await.unwrap();
 			assert_eq!(outcome, Outcome::Success);
 		}
-		assert_eq!(sink.submit(p).await.unwrap(), Outcome::Verified, "#{}", p.block);
+		assert_eq!(sink.submit(p).await.unwrap(), Outcome::Verified, "#{}", block(p));
 	}
 	let last = payloads.last().unwrap();
 	assert!(installed > first_set, "the fixture spans a rollover");
 	assert_eq!(
 		sink.status().await.unwrap(),
-		Status { set_id: Some(installed), keyset_size: Some(5), last_block: Some(last.block) }
+		Status { set_id: Some(installed), keyset_size: Some(5), last_block: Some(block(last)) }
 	);
 	let latest = get_commitment().await.unwrap();
-	assert_eq!((latest.block, &latest.signed_commitment), (last.block, &last.signed_commitment));
+	assert_eq!((latest.block, &latest.signed_commitment), (block(last), &last.signed_commitment));
 
-	// Hex with or without `0x`, as the relayer's `hex_bytes` reads it; empty bytes are an answer.
+	// Hex with or without `0x`, as the relayer's `hex_bytes` reads it; empty bytes are a rejection,
+	// not an RPC error.
 	let vk = setup().verifier_key();
 	let r = reader.request::<Outcome>(SET_VERIFIER_KEY, rpc_params![hex::encode(vk)]).await;
 	assert_eq!(r.unwrap(), Outcome::Success);

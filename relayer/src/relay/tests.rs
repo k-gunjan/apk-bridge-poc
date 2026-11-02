@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests of [`crate::relay`] and [`crate::supervisor`], over a scripted node (`MockRpcClient`) and a
-//! recording sink. Every submitted payload is checked independently with `apk::verify` and
+//! Tests of [`crate::relay`] and [`crate::supervisor`], over a scripted node (`MockRpcClient`) and
+//! a recording sink. Every submitted payload is checked independently with `apk::verify` and
 //! `bls::verify_aggregate`.
 
 use std::{
@@ -105,9 +105,14 @@ fn shape(calls: &[Call]) -> Vec<String> {
 		.map(|c| match c {
 			Call::VerifierKey(_) => "vk".to_string(),
 			Call::Keyset(id, _) => format!("keyset {id}"),
-			Call::Submit(p) => p.block.to_string(),
+			Call::Submit(p) => block(p).to_string(),
 		})
 		.collect()
+}
+
+/// The block `p`'s signed commitment finalizes.
+fn block(p: &RelayPayload) -> u32 {
+	crate::node::decode_commitment(&p.signed_commitment).unwrap().block
 }
 
 fn drain(rx: &mut mpsc::UnboundedReceiver<Call>) -> Vec<Call> {
@@ -121,7 +126,7 @@ fn drain(rx: &mut mpsc::UnboundedReceiver<Call>) -> Vec<Call> {
 /// Checks a submitted payload the way a verifier would, against the keyset commitment in force.
 fn assert_verifies(setup: &Setup, commitment: &[u8], p: &RelayPayload) {
 	let r = apk::verify(setup.verifier_key(), commitment, &p.public_input, &p.proof);
-	assert!(matches!(r, Ok(true)), "#{}: APK proof {r:?}", p.block);
+	assert!(matches!(r, Ok(true)), "#{}: APK proof {r:?}", block(p));
 	let (apk_g1, _) = apk::public_input_parts(&p.public_input).unwrap();
 	let asig: [u8; 48] = p.asig_g1.as_slice().try_into().unwrap();
 	let apk_g2: [u8; 96] = p.apk_g2.as_slice().try_into().unwrap();
@@ -129,9 +134,8 @@ fn assert_verifies(setup: &Setup, commitment: &[u8], p: &RelayPayload) {
 		bls::verify_aggregate(&p.signed_commitment, &asig, &apk_g1, &apk_g2),
 		Ok(true),
 		"#{}",
-		p.block
+		block(p)
 	);
-	assert_eq!(p.signed_commitment[36..40], p.block.to_le_bytes());
 }
 
 // --------------------------------------------------------------------------- the node
@@ -284,8 +288,8 @@ async fn captured_justifications_are_relayed_and_verify() {
 
 	let calls = drain(&mut calls);
 	// The verifier key, then before each set id its keyset, then that set's submissions. The
-	// fixture spans a session rollover (set 6 → 7, same keys): the same commitment is installed
-	// again under set id 7.
+	// fixture spans a session rollover (set 6 → 7, same keys): the same keyset commitment is
+	// installed again under set id 7.
 	let set_ids: Vec<u64> = justifications
 		.iter()
 		.map(|j| node::decode_justification(&j.proof).unwrap().set_id)
@@ -307,7 +311,7 @@ async fn captured_justifications_are_relayed_and_verify() {
 		match call {
 			Call::Keyset(_, c) => assert_eq!(c, commitment, "a rollover keeps the commitment"),
 			Call::Submit(p) => {
-				assert_eq!(p.block, justifications[submitted].block);
+				assert_eq!(block(p), justifications[submitted].block);
 				assert_verifies(&check, commitment, p);
 				submitted += 1;
 			},
@@ -351,7 +355,7 @@ async fn bad_justifications_are_skipped() {
 	let calls = drain(&mut calls);
 	let submitted: Vec<u32> = calls
 		.iter()
-		.filter_map(|c| if let Call::Submit(p) = c { Some(p.block) } else { None })
+		.filter_map(|c| if let Call::Submit(p) = c { Some(block(p)) } else { None })
 		.collect();
 	assert_eq!(submitted, vec![justifications[2].block]);
 }
@@ -408,7 +412,7 @@ fn signed(block: u32, set_id: u64, pairs: &[ecdsa_bls381::Pair]) -> Justificatio
 
 /// Set A (id 1) signs #10 and #18; set B (id 2) signs #26; at #34 a session rollover gives set id 3
 /// with B's keys. The sink must see A's keyset, two submissions, B's keyset before #26, and B's
-/// commitment again under set id 3 (not committed to afresh) before #34.
+/// keyset commitment again under set id 3 (not committed to afresh) before #34.
 #[tokio::test(flavor = "multi_thread")]
 async fn keyset_change_installs_the_new_keyset_first() {
 	let (a, b) = (pairs("A", 5), pairs("B", 5));
@@ -658,8 +662,8 @@ async fn an_answer_the_call_cannot_have_is_fatal() {
 	}
 }
 
-/// A rejected submission is recorded and the relay moves on: resubmitting it would be rejected
-/// again.
+/// A rejected submission is recorded (its over-long reason capped) and the relay moves on:
+/// resubmitting it would be rejected again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rejected_submission_is_recorded_and_passed() {
 	let (builder, justifications) = fixture_chain();
@@ -690,7 +694,7 @@ async fn supervisor_relays_stops_on_cancel_and_resumes() {
 	let path = dir.path().join(store::FILE);
 	let (sink, mut calls) = RecordingSink::new();
 	let client = node(builder);
-	// Start below the first fixture block, so nothing is filtered as old.
+	// A fresh store (last block 0), so nothing is filtered as old.
 	let relay = Relay::new(client.clone(), sink, setup(), Store::open(&path).unwrap());
 	let cancel = CancellationToken::new();
 	let run = tokio::spawn(supervisor::run(client, relay, 1000, cancel.clone()));

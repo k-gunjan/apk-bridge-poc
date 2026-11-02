@@ -5,18 +5,18 @@
 //!
 //! `polkadot key inspect` and zombienet cannot produce the 177-byte `ecdsa_bls381` BEEFY key,
 //! so genesis session keys are derived here, in Rust, the same way
-//! `get_authority_keys_from_seed` does in `polkadot/runtime/westend/src/genesis_config_presets.rs`.
+//! `get_authority_keys_from_seed` does in the Westend runtime's genesis presets.
 //! The node started with `--<name>` derives the same keys into its keystore from `dev_key_seed`.
 //!
-//! The on-chain BEEFY authority order is NOT the order given here: staking elects from a hashed
-//! map, so with Alice..Eve the runtime reports Charlie, Eve, Alice, Dave, Bob. Consumers must
+//! The on-chain BEEFY authority order is NOT the order given here: the genesis election does not
+//! keep it, so with Alice..Eve the runtime reports Charlie, Eve, Alice, Dave, Bob. Consumers must
 //! take the order from `BeefyApi_validator_set` and match keys by value.
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde_json::{Value, json};
 use sp_core::{Pair, crypto::Ss58Codec, ecdsa_bls381, ed25519, hexdisplay::HexDisplay, sr25519};
 
-/// Dev seeds the node understands as `--alice` .. `--ferdie`, in authority order.
+/// Dev seeds the node understands as `--alice` .. `--ferdie`, in the order they are put in genesis.
 /// Their `//<Seed>//stash` accounts are endowed by the westend-local preset.
 pub const SEEDS: [&str; 6] = ["Alice", "Bob", "Charlie", "Dave", "Eve", "Ferdie"];
 
@@ -150,7 +150,8 @@ pub fn check_existing_keys(spec: &mut Value) -> Result<usize> {
 	Ok(keys.len())
 }
 
-/// Replaces session keys and staking validators with `auths`.
+/// Replaces the session keys and the staking validators (stakers, validatorCount, invulnerables)
+/// with `auths`.
 pub fn patch_spec(spec: &mut Value, auths: &[AuthorityKeys]) -> Result<()> {
 	let n = auths.len();
 	ensure!(n > 0, "no validators");

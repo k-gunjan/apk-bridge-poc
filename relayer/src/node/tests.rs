@@ -149,8 +149,8 @@ fn unhex(v: &Value) -> Vec<u8> {
 }
 
 /// The signer bits read straight from the bytes, independent of `sp-consensus-beefy`:
-/// version (1) ‖ commitment (48) ‖ compact(len) ‖ bitfield ‖ u32 validator_set_len ‖ …
-/// (`commitment.rs:186`). Bits are MSB first.
+/// version (1) ‖ commitment (48) ‖ compact(len) ‖ bitfield ‖ u32 validator_set_len ‖ … (the
+/// compact `SignedCommitment` encoding). Bits are MSB first.
 fn raw_signer_bits(proof: &[u8]) -> Vec<bool> {
 	let mut rest = &proof[1 + COMMITMENT_LEN..];
 	let bitfield = Vec::<u8>::decode(&mut rest).unwrap();
@@ -469,7 +469,7 @@ async fn last_forwarded_drops_old_and_out_of_order_items() {
 	assert_eq!(recv(&mut rx).await, (16, Origin::Live));
 	assert_eq!(recv(&mut rx).await, (17, Origin::Live));
 	assert_quiet(&mut rx).await;
-	assert_eq!(counters.get("chain_getBlock"), 0, "head 12 <= high water 15: no backfill");
+	assert_eq!(counters.get("chain_getBlock"), 0, "head 12 <= last_forwarded 15: no backfill");
 	stop(cancel, task).await;
 }
 
@@ -619,8 +619,8 @@ async fn returns_when_receiver_is_dropped() {
 
 // ----------------------------------------------------------------- validator set and startup
 
-/// `validator_set` asks the block itself, never its parent: a set the block's state does not hold
-/// is a mismatch.
+/// `validator_set` reads the set at the given block only: a set id that block's state does not hold
+/// is a `SetIdMismatch`.
 #[tokio::test]
 async fn validator_set_is_read_at_the_block_only() {
 	let set = |id: u64| {
@@ -645,7 +645,7 @@ async fn validator_set_is_read_at_the_block_only() {
 	let c = client(builder);
 	assert_eq!(c.validator_set(hash(20), 3).await.unwrap().id, 3);
 	assert_eq!(c.validator_set(hash(19), 2).await.unwrap().id, 2);
-	// The parent's set 2 is not looked for.
+	// Set 2 exists at block 19 but is not found at block 20.
 	assert!(matches!(
 		c.validator_set(hash(20), 2).await,
 		Err(Error::SetIdMismatch { expected: 2, found: 3, .. })

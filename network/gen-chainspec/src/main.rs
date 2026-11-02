@@ -5,7 +5,7 @@
 //! 1. `polkadot build-spec --chain <base> --disable-default-bootnode` -> plain.json
 //! 2. check our derivation against the base spec's own session keys (Alice, Bob)
 //! 3. patch session.keys and staking for Alice..<N> -> patched.json
-//! 4. `polkadot build-spec --chain patched.json --raw` -> raw.json
+//! 4. `polkadot build-spec --chain patched.json --raw --disable-default-bootnode` -> raw.json
 //! 5. write authorities.json (per-validator keys, BEEFY key split into ecdsa/pk_G1/pk_G2)
 //!
 //! Run each node with `--chain raw.json --<name>` so its keystore holds the same keys.
@@ -32,8 +32,8 @@ struct Args {
 	/// Base chain to patch.
 	#[arg(long, default_value = "westend-local")]
 	chain: String,
-	/// Output directory for plain.json, patched.json, raw.json and authorities.json (relative to
-	/// the repository root when run from there; `start-network.sh` always passes it explicitly).
+	/// Output directory for plain.json, patched.json, raw.json and authorities.json (a relative
+	/// path is from the current directory; the default suits running from the repository root).
 	#[arg(short, long, default_value = "network/run/chainspec")]
 	out: PathBuf,
 }

@@ -5,12 +5,12 @@
 //!
 //! The crate uses two arkworks versions side by side, and keeps them apart by module:
 //! - [`bls`] is the only module that touches w3f-bls and arkworks 0.4 (what `sp_core::bls381`
-//!   uses). Everything it returns is compressed bytes.
+//!   uses). Points cross its API only as compressed bytes.
 //! - [`apk`] is arkworks 0.6 (what apk-proofs uses) and takes and returns bytes.
 //!
 //! The compressed (zcash) encoding of BLS12-381 points is the same in both versions, so bytes are
-//! all that crosses between them. A test in `bls` fails if any file outside it names the 0.4
-//! crates; that `bls`'s public items take and return only bytes is kept by its API design.
+//! all that crosses between them. A test in `bls` (`arkworks_04_stays_in_bls`) fails if any file
+//! outside `bls` names w3f-bls or an arkworks 0.4 crate.
 
 pub mod apk;
 pub mod bls;

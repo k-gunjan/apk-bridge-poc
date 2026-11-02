@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# Helpers shared by start-network.sh, stop-network.sh and node-ctl.sh. Linux (GNU) userland;
-# needs bash, curl and python3 (no jq, ss or GNU-only grep flags).
+# Helpers shared by start-network.sh, stop-network.sh and node-ctl.sh. Linux only (/proc, setsid);
+# needs bash 4+, curl and python3 (no jq, ss or GNU-only grep flags).
 
 log() { echo "[$(date +%H:%M:%S)] $*" >&2; }
 die() { log "ERROR: $*"; exit 1; }
