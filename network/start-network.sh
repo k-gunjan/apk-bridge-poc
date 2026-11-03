@@ -11,7 +11,8 @@
 #   -n N            validators, 1..6 (default 5). The chain spec is generated for exactly N.
 #   --full-node     also start a non-validator archive node ("full").
 #   --polkadot BIN  node binary (default $POLKADOT_BIN or <repo>/../polkadot-sdk/target/release/polkadot),
-#                   built with `--features bls-beefy-experimental,fast-runtime`.
+#                   built with `--features bls-beefy-experimental,fast-runtime` by
+#                   network/build-node.sh.
 #   --dir DIR       network directory (default network/run, git-ignored). Each node's directory
 #                   in it (data, key, log) is recreated on start, so every start is a new chain.
 #   --regen         always regenerate the chain spec (it is also regenerated when missing, when N
@@ -54,7 +55,7 @@ while [ $# -gt 0 ]; do
 		--regen) REGEN=true; shift ;;
 		--wait-beefy) WAIT_BEEFY="$2"; shift 2 ;;
 		--no-wait) WAIT_BEEFY=0; shift ;;
-		-h|--help) sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '3,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) die "unknown argument: $1" ;;
 	esac
 done
@@ -62,7 +63,7 @@ done
 SEEDS=(alice bob charlie dave eve ferdie)
 [[ "$N" =~ ^[1-6]$ ]] || die "-n must be 1..6 (dev seeds alice..ferdie), got $N"
 [ -x "$POLKADOT" ] || die "polkadot binary not found at $POLKADOT
-build it in ../polkadot-sdk with: cargo build -p polkadot --release --features bls-beefy-experimental,fast-runtime"
+build it with network/build-node.sh"
 POLKADOT="$(cd "$(dirname "$POLKADOT")" && pwd)/$(basename "$POLKADOT")"
 mkdir -p "$NET_DIR"
 NET_DIR="$(cd "$NET_DIR" && pwd)"

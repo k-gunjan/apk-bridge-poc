@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The whole PoC: the local BLS-BEEFY network (5 validators + a full node), the light client and the
+# relayer. From the repository root:
+#
+#   docker compose -f docker/compose.yml up --build
+#
+# POLKADOT_SOURCE=prebuilt reuses a Linux node build from ../polkadot-sdk/target/release instead
+# of compiling the node (see the Dockerfile).
+#
+# The light client and the relayer share the network container's network namespace, so they reach
+# the nodes on 127.0.0.1 as in the dev setup. Every `up` starts a fresh chain; the relayer's state
+# (/state/relayer.db) lives in its container, so it is fresh only after `down`. Restart the stack
+# as a whole: `down`, then `up`.
+
+name: apk-bridge-poc
+
+x-build: &build
+  context: ../..
+  dockerfile: apk-bridge-poc/docker/Dockerfile
+  args:
+    POLKADOT_SOURCE: ${POLKADOT_SOURCE:-build}
+
+services:
+  network:
+    image: apk-bridge-poc/network
+    build:
+      <<: *build
+      target: network
+    init: true
+    environment:
+      # --unsafe-rpc-external: listen on all interfaces so the published ports reach the nodes
+      # (validators refuse plain --rpc-external). --rpc-methods safe keeps unsafe methods off, and
+      # the ports are published on the host's loopback only.
+      EXTRA_NODE_ARGS: --unsafe-rpc-external --rpc-methods safe
+    ports:
+      - "127.0.0.1:9944-9949:9944-9949" # node RPCs: alice..eve, then the full node
+      - "127.0.0.1:9955:9955" # the light client
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/network-ready"]
+      interval: 5s
+      start_period: 10m
+      start_interval: 5s
+    stop_grace_period: 60s
+
+  light-client:
+    image: apk-bridge-poc/relayer
+    build:
+      <<: *build
+      target: relayer
+    network_mode: service:network
+    entrypoint: ["rust-light-client"]
+    command: ["--listen", "0.0.0.0:9955"]
+    restart: unless-stopped
+    depends_on:
+      network:
+        condition: service_healthy
+
+  relayer:
+    image: apk-bridge-poc/relayer # built by light-client
+    pull_policy: never
+    network_mode: service:network
+    environment:
+      APK_NODE_URL: ws://127.0.0.1:9949
+      APK_SINK_URL: ws://127.0.0.1:9955
+    # Exits 1 when the light client restarts; restarting reinstalls the key and keyset on it.
+    restart: on-failure
+    depends_on:
+      network:
+        condition: service_healthy
+      light-client:
+        condition: service_started
