@@ -1,18 +1,13 @@
-# The build context is the parent of this repository (see the Dockerfile). Send only what the
-# builds need: the relayer, the network scripts, gen-chainspec, and from polkadot-sdk its sources
-# (to compile the node) and the three node binaries (used only with POLKADOT_SOURCE=prebuilt).
+# The build context is this repository (see the Dockerfile). Send only what the builds need: the
+# relayer, the network scripts with gen-chainspec, and the network image's entrypoint.
 *
-!apk-bridge-poc/relayer
-!apk-bridge-poc/network
-!apk-bridge-poc/docker/network-entrypoint.sh
-!polkadot-sdk
+!relayer
+!network
+!docker/network-entrypoint.sh
 
-apk-bridge-poc/relayer/target
-apk-bridge-poc/network/run
-apk-bridge-poc/network/gen-chainspec/target
-polkadot-sdk/.git
-polkadot-sdk/target
-!polkadot-sdk/target/release/polkadot
-!polkadot-sdk/target/release/polkadot-prepare-worker
-!polkadot-sdk/target/release/polkadot-execute-worker
+relayer/target
+relayer/relayer.db
+relayer/relayer_log.log
+network/run
+network/gen-chainspec/target
 **/.DS_Store
