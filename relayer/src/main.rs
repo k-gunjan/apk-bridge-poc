@@ -4,10 +4,10 @@
 //! sink (the light client). Exit status 0 after Ctrl-C/SIGTERM; 1 on any error (at startup or
 //! while relaying) or on a second signal.
 
-use std::{io::IsTerminal, process::ExitCode};
+use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
 
 use apk_relayer::{
-	apk::{DEFAULT_SEED, Setup},
+	apk::{DEFAULT_SEED, Setup, bw6_767::setup::DEFAULT_SETUP_FILE},
 	node::NodeClient,
 	relay::Relay,
 	sink::RpcSink,
@@ -17,38 +17,64 @@ use apk_relayer::{
 use clap::Parser;
 use tokio_util::sync::CancellationToken;
 
-/// Relays BEEFY BLS justifications as APK proofs.
-#[derive(Parser, Debug)]
-#[command(version, about)]
-struct Args {
+/// Relay mode arguments
+#[derive(clap::Args, Debug)]
+struct RelayArgs {
 	/// The node's WebSocket RPC endpoint (an archive node, so old blocks can be queried).
 	#[arg(long, env = "APK_NODE_URL", default_value = "ws://127.0.0.1:9949")]
 	node_url: String,
 	/// The sink's WebSocket RPC endpoint (the light client).
 	#[arg(long, env = "APK_SINK_URL", default_value = "ws://127.0.0.1:9955")]
 	sink_url: String,
-	/// Seed of the INSECURE setup. The verifier key comes from it and is installed on the sink on
-	/// the relayer's word; in production a real setup will be used instead of creating using seed.
-	#[arg(long, env = "APK_SEED", default_value_t = DEFAULT_SEED)]
-	seed: u64,
-	/// The largest validator set the setup is made for (rounded up to the next supported size).
-	/// A larger set stops the relayer: restart it with a larger value.
-	#[arg(long, env = "APK_SETUP_MAX_KEYSET_SIZE", default_value_t = 128)]
-	setup_max_keyset_size: usize,
 	/// At most this many of the latest blocks are scanned for stored justifications after a
 	/// (re)connect (0: none).
 	#[arg(long, env = "APK_MAX_BACKFILL", default_value_t = 1000)]
 	max_backfill: u32,
+	/// The setup file to use.
+	#[arg(long, env = "APK_SETUP_FILE", default_value = DEFAULT_SETUP_FILE)]
+	setup_file: PathBuf,
+}
+
+#[derive(clap::Args, Debug)]
+struct GenerateArgs {
+	/// Seed of the setup.
+	#[arg(long, env = "APK_SEED", default_value_t = DEFAULT_SEED)]
+	seed: u64,
+	/// The largest validator set the setup is made for
+	#[arg(long, env = "APK_SETUP_MAX_KEYSET_SIZE", default_value_t = 128)]
+	max_keyset_size: usize,
+	/// Where to write the setup.
+	#[arg(long, default_value = DEFAULT_SETUP_FILE)]
+	out: PathBuf,
+	/// Overwrite `out` if it exists.
+	#[arg(long)]
+	force: bool,
+}
+
+/// Relays BEEFY BLS justifications as APK proofs.
+#[derive(Parser, Debug)]
+#[command(version, about, args_conflicts_with_subcommands = true)]
+struct Cli {
+	#[command(subcommand)]
+	command: Option<Command>,
+	#[command(flatten)]
+	relay: RelayArgs,
 	/// Log filter, e.g. `info` or `info,apk_relayer::node=debug` (`RUST_LOG` overrides it).
-	#[arg(long, default_value = "info")]
+	#[arg(long, global = true, default_value = "info")]
 	log: String,
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum Command {
+	/// Generate a seeded setup, save it, and exit.
+	GenerateSetup(GenerateArgs),
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
-	let args = Args::parse();
+	let cli = Cli::parse();
 	let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-		.or_else(|_| tracing_subscriber::EnvFilter::try_new(&args.log));
+		.or_else(|_| tracing_subscriber::EnvFilter::try_new(&cli.log));
 	match filter {
 		Ok(filter) => tracing_subscriber::fmt()
 			.with_env_filter(filter)
@@ -56,11 +82,15 @@ async fn main() -> ExitCode {
 			.with_ansi(std::io::stdout().is_terminal())
 			.init(),
 		Err(e) => {
-			eprintln!("invalid --log filter {:?}: {e}", args.log);
+			eprintln!("invalid --log filter {:?}: {e}", cli.log);
 			return ExitCode::FAILURE;
 		},
 	}
-	match run(args).await {
+	let result = match cli.command {
+		Some(Command::GenerateSetup(args)) => generate_setup(args),
+		None => run(cli.relay).await,
+	};
+	match result {
 		Ok(()) => ExitCode::SUCCESS,
 		Err(e) => {
 			tracing::error!("{e}");
@@ -69,14 +99,48 @@ async fn main() -> ExitCode {
 	}
 }
 
-async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
-	// CPU work, kept off the async workers.
-	let setup = tokio::task::block_in_place(|| Setup::new(args.seed, args.setup_max_keyset_size))?;
+/// `generate-setup`: makes the setup, saves it, and prints what a verifier needs.
+fn generate_setup(args: GenerateArgs) -> Result<(), Box<dyn std::error::Error>> {
+	if args.out.exists() && !args.force {
+		return Err(format!("{} exists; pass --force to overwrite it", args.out.display()).into());
+	}
 	tracing::warn!(
 		seed = args.seed,
+		"INSECURE setup: anyone who knows the seed can forge proofs; proof of concept only"
+	);
+	// CPU work, kept off the async workers.
+	let setup = tokio::task::block_in_place(|| Setup::new(args.seed, args.max_keyset_size))?;
+	setup.save(&args.out)?;
+	tracing::info!(
+		file = %args.out.display(),
 		max_keyset_size = setup.max_keyset_size(),
-		"INSECURE PoC: anyone who knows the seed can forge proofs, and the verifier key and \
-		 keysets are installed on the relayer's word (no governance or APK-proof handover)"
+		verifier_key = %format!("0x{}", hex::encode(setup.verifier_key())),
+		verifier_key_uncompressed_be =
+			%format!("0x{}", hex::encode(setup.verifier_key_uncompressed_be())),
+		"setup written"
+	);
+	Ok(())
+}
+
+/// Relaying: loads the setup, then runs until a signal or an error.
+async fn run(args: RelayArgs) -> Result<(), Box<dyn std::error::Error>> {
+	if !args.setup_file.exists() {
+		return Err(format!(
+			"no setup file at {0}; make one with `apk-relayer generate-setup --out {0}`",
+			args.setup_file.display()
+		)
+		.into());
+	}
+
+	// CPU work (subgroup and consistency checks), kept off the async workers.
+	let setup = tokio::task::block_in_place(|| Setup::load(&args.setup_file))?;
+
+	tracing::warn!(
+		file = %args.setup_file.display(),
+		max_keyset_size = setup.max_keyset_size(),
+		"INSECURE PoC: the setup comes from a seed, so anyone who knows it can forge proofs, and \
+		 the verifier key and keysets are installed on the relayer's word (no governance or \
+		 APK-proof handover)"
 	);
 	let store = Store::open(store::FILE)?;
 	tracing::info!(store = %store.path().display(), last_block = store.state().last_block, "store opened");

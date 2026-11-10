@@ -6,7 +6,8 @@ use std::sync::OnceLock;
 
 use ark_bls12_381::{G1Affine, G1Projective};
 use ark_ec::{AffineRepr, CurveGroup};
-use rand::Rng;
+use rand::{Rng, SeedableRng};
+use rand_chacha::ChaCha20Rng;
 use sp_core::{Hasher as _, Pair as _};
 
 use super::*;

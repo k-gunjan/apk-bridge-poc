@@ -11,9 +11,10 @@
 //! [`Setup`] uses apk-proofs' `InsecureSetup`: the KZG trapdoor comes from a seeded RNG, so
 //! **anyone who knows the seed can forge a proof** for any apk and bitmask. Proof of concept only.
 //!
-//! The setup is made once, at start, for a configured maximum keyset size ([`Setup::new`]). A
-//! validator set larger than that is an error ([`Error::KeysetTooLarge`]): operation stops until a
-//! larger setup is configured; the setup is never regenerated on the fly.
+//! The setup is made once for a maximum keyset size ([`Setup::new`]), saved to a file
+//! ([`Setup::save`], format in [`bw6_767::setup`]) and loaded from it at start ([`Setup::load`]).
+//! A validator set larger than that is an error ([`Error::KeysetTooLarge`]): operation stops until
+//! a larger setup is configured; the setup is never regenerated on the fly.
 //!
 //! For one seed the verifier key does not depend on that size: `InsecureSetup::params` draws
 //! `(τ, g1, g2)` before any size-dependent work and computes the powers as a prefix. So the
@@ -22,18 +23,20 @@
 
 use apk_proofs::{
 	AccountablePublicInputOf, Apk381, ApkConfig, ApkError, Bitmask, Bls12_381Config,
-	KeysetCommitmentOf, KeysetOf, PcsParamsOf, SimpleProofOf, VerifierOf, setup::InsecureSetup,
+	KeysetCommitmentOf, KeysetOf, PcsParamsOf, SimpleProofOf, VerifierOf,
 };
 use ark_bls12_381::G1Affine;
 use ark_ec::AffineRepr;
 use ark_serialize::{
 	CanonicalDeserialize, CanonicalSerialize, Compress, SerializationError, Validate,
 };
-use rand::SeedableRng;
-use rand_chacha::ChaCha20Rng;
+
+use std::path::{Path, PathBuf};
 use w3f_pcs::pcs::PcsParams;
 
-use crate::G1_LEN;
+use crate::{G1_LEN, VK_LEN};
+use bw6_767::{encoding::EncodingError, setup::VerifierKeyBe};
+pub mod bw6_767;
 
 /// Errors of this module. Bad bytes and wrong sizes end up here, never in a panic.
 #[derive(Debug, thiserror::Error)]
@@ -53,6 +56,21 @@ pub enum Error {
 	/// Parameter generation failed.
 	#[error("setup failed: {0}")]
 	Setup(String),
+	/// Reading or writing the setup file failed.
+	#[error("{}: {source}", path.display())]
+	Io { path: PathBuf, source: std::io::Error },
+	/// The setup file is not JSON of the expected shape.
+	#[error("setup file: {0}")]
+	Json(#[from] serde_json::Error),
+	/// The setup file parsed but is not a usable setup.
+	#[error("setup file {}: {reason}", path.display())]
+	SetupFile { path: PathBuf, reason: String },
+	/// A point in the setup file is not a valid power.
+	#[error("setup file: {what}[{index}]: {source}")]
+	SetupPoint { what: &'static str, index: usize, source: EncodingError },
+	/// The setup's powers are not powers of one τ.
+	#[error("setup powers are not consistent powers of one τ")]
+	InconsistentPowers,
 	/// A keyset, or a setup, for zero keys.
 	#[error("empty keyset")]
 	EmptyKeyset,
@@ -84,8 +102,8 @@ pub enum Error {
 /// setup is insecure anyway.
 pub const DEFAULT_SEED: u64 = 0x00a9_cb12;
 
-/// **INSECURE** KZG parameters, made once from a seed for a maximum keyset size, with what is
-/// derived from them.
+/// **INSECURE** KZG parameters, made once from a seed for a maximum keyset size(or loaded from a
+/// file), with what is derived from them.
 pub struct Setup {
 	params: PcsParamsOf<Bls12_381Config>,
 	/// The largest keyset `params` can prove for (at least the size asked for, see
@@ -106,11 +124,17 @@ impl Setup {
 		if max_keyset_size == 0 {
 			return Err(Error::EmptyKeyset);
 		}
-		let mut rng = ChaCha20Rng::seed_from_u64(seed);
-		let params = Apk381::setup(&mut InsecureSetup::new(&mut rng), max_keyset_size)
-			.map_err(|e| Error::Setup(e.to_string()))?;
+		Self::from_params(bw6_767::setup::generate_insecure_setup(seed, max_keyset_size)?)
+	}
+
+	/// Derives everything else from the powers.
+	fn from_params(params: PcsParamsOf<Bls12_381Config>) -> Result<Self, Error> {
+		let max_keyset_size = supported_keyset_size(&params);
+		if max_keyset_size == 0 {
+			return Err(Error::Setup("too few powers for a keyset of one key".into()));
+		}
 		let verifier_key = encode(&params.raw_vk(), "verifier key")?;
-		Ok(Self { max_keyset_size: supported_keyset_size(&params), params, verifier_key })
+		Ok(Self { params, max_keyset_size, verifier_key })
 	}
 
 	/// The largest keyset this setup can prove for. BW6-767 domains are sparse, so this is usually
@@ -120,10 +144,55 @@ impl Setup {
 		self.max_keyset_size
 	}
 
+	/// Saves the setup to `path` (replacing it), [`Setup::load`] reads from here.
+	pub fn save(&self, path: &Path) -> Result<(), Error> {
+		bw6_767::setup::save(path, &self.params, self.max_keyset_size)
+	}
+
+	/// Loads a setup saved by [`Setup::save`], checking every point and that the powers are
+	/// powers of one τ ([`bw6_767::setup::load`]).
+	///
+	/// The file's `max_keyset_size` and `verifier_key` are recomputed from the powers, not
+	/// trusted. If either differs from the file, it logs a warning and uses the recomputed value.
+	pub fn load(path: &Path) -> Result<Self, Error> {
+		let (params, claims) = bw6_767::setup::load(path)?;
+		let setup = Self::from_params(params)?;
+		if claims.max_keyset_size != setup.max_keyset_size {
+			tracing::warn!(
+				file = %path.display(),
+				in_file = claims.max_keyset_size,
+				recomputed = setup.max_keyset_size,
+				"setup file: max_keyset_size does not match the powers; using the recomputed value"
+			);
+		}
+		let derived = VerifierKeyBe::of(&setup.params);
+		for (name, in_file, recomputed) in [
+			("g1", claims.verifier_key.g1, derived.g1),
+			("g2", claims.verifier_key.g2, derived.g2),
+			("tau_g2", claims.verifier_key.tau_g2, derived.tau_g2),
+		] {
+			if in_file != recomputed {
+				tracing::warn!(
+					file = %path.display(),
+					in_file = ?in_file,
+					recomputed = ?recomputed,
+					"setup file: verifier_key.{name} does not match the powers; using the recomputed value"
+				);
+			}
+		}
+		Ok(setup)
+	}
+
 	/// The verifier key `(g1, g2, τ·g2)` on BW6-767, compressed: all a verifier needs.
 	#[inline]
 	pub fn verifier_key(&self) -> &[u8] {
 		&self.verifier_key
+	}
+
+	/// The verifier key `g1 ‖ g2 ‖ τ·g2` on BW6-767, each point uncompressed big-endian `x ‖ y`
+	/// (576 B).
+	pub fn verifier_key_uncompressed_be(&self) -> [u8; VK_LEN] {
+		VerifierKeyBe::of(&self.params).to_bytes()
 	}
 }
 

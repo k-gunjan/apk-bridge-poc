@@ -56,9 +56,11 @@ ark-serialize = "0.6"
 rand = "0.8"
 rand_chacha = "0.3"
 redb = "4.4.0"
+ark-ff = "0.6"
+ark-bw6-767 = "0.6"
 
 [dev-dependencies]
+ark-ff-04 = { package = "ark-ff", version = "0.4" }
 jsonrpsee = { version = "0.24", features = ["server"] }
 tempfile = "3"
-ark-ff-04 = { package = "ark-ff", version = "0.4" }
 subxt-rpcs = { version = "0.50", features = ["reconnecting-rpc-client", "mock-rpc-client"] }

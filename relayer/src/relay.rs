@@ -40,9 +40,9 @@ use crate::{
 #[derive(Debug, thiserror::Error)]
 pub enum Fatal {
 	/// The validator set is larger than the setup supports. This needs a larger setup
-	/// (`--setup-max-keyset-size`).
+	/// (`generate-setup --max-keyset-size`).
 	#[error(
-		"validator set {set_id} has {n} keys, the setup supports {max}; restart with a larger --setup-max-keyset-size"
+		"validator set {set_id} has {n} keys, the setup supports {max}; generate a larger setup (eg. generate-setup --max-keyset-size) and restart"
 	)]
 	SetupTooSmall { set_id: u64, n: usize, max: usize },
 	/// The sink is unreachable, or answered off-protocol.
