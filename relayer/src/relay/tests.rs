@@ -295,7 +295,7 @@ async fn captured_justifications_are_relayed_and_verify() {
 		.map(|j| node::decode_justification(&j.proof).unwrap().set_id)
 		.collect();
 	assert_eq!((set_ids[0], *set_ids.last().unwrap()), (6, 7), "the fixture spans a rollover");
-	let mut expected_shape = vec!["vk".to_string()];
+	let mut expected_shape = Vec::new();
 	for (i, (j, id)) in justifications.iter().zip(&set_ids).enumerate() {
 		if i == 0 || set_ids[i - 1] != *id {
 			expected_shape.push(format!("keyset {id}"));
@@ -303,11 +303,10 @@ async fn captured_justifications_are_relayed_and_verify() {
 		expected_shape.push(j.block.to_string());
 	}
 	assert_eq!(shape(&calls), expected_shape);
-	assert_eq!(calls[0], Call::VerifierKey(setup().verifier_key().to_vec()));
-	let Call::Keyset(_, commitment) = &calls[1] else { panic!("keyset second: {calls:?}") };
+	let Call::Keyset(_, commitment) = &calls[0] else { panic!("keyset first: {calls:?}") };
 	let check = setup();
 	let mut submitted = 0;
-	for call in &calls[2..] {
+	for call in &calls[1..] {
 		match call {
 			Call::Keyset(_, c) => assert_eq!(c, commitment, "a rollover keeps the commitment"),
 			Call::Submit(p) => {
@@ -315,7 +314,7 @@ async fn captured_justifications_are_relayed_and_verify() {
 				assert_verifies(&check, commitment, p);
 				submitted += 1;
 			},
-			Call::VerifierKey(_) => panic!("the verifier key twice: {calls:?}"),
+			Call::VerifierKey(_) => panic!("the relayer installs no verifier key: {calls:?}"),
 		}
 	}
 	assert_eq!(submitted, justifications.len());
@@ -434,12 +433,12 @@ async fn keyset_change_installs_the_new_keyset_first() {
 	}
 
 	let calls = drain(&mut calls);
-	// The verifier key once per run, before the first keyset only.
-	assert_eq!(shape(&calls), ["vk", "keyset 1", "10", "18", "keyset 2", "26", "keyset 3", "34"]);
+	// No verifier key: the sink loads it from the setup file.
+	assert_eq!(shape(&calls), ["keyset 1", "10", "18", "keyset 2", "26", "keyset 3", "34"]);
 
 	let check = setup();
 	let (Call::Keyset(_, ca), Call::Keyset(_, cb), Call::Keyset(_, cb3)) =
-		(&calls[1], &calls[4], &calls[6])
+		(&calls[0], &calls[3], &calls[5])
 	else {
 		unreachable!()
 	};
@@ -449,7 +448,7 @@ async fn keyset_change_installs_the_new_keyset_first() {
 	};
 	assert_eq!(ca, Keyset::new(&check, &pk_g1s(&a)).unwrap().commitment());
 	assert_eq!(cb, Keyset::new(&check, &pk_g1s(&b)).unwrap().commitment());
-	for (call, commitment) in [(&calls[2], ca), (&calls[3], ca), (&calls[5], cb), (&calls[7], cb)] {
+	for (call, commitment) in [(&calls[1], ca), (&calls[2], ca), (&calls[4], cb), (&calls[6], cb)] {
 		let Call::Submit(p) = call else { unreachable!() };
 		assert_verifies(&check, commitment, p);
 	}
@@ -482,7 +481,7 @@ async fn a_pk_g2_change_is_a_new_set_not_a_rollover() {
 	relay.handle(signed(10, 1, &a)).await.unwrap();
 	relay.handle(signed(26, 2, &a)).await.unwrap();
 
-	assert_eq!(shape(&drain(&mut calls)), ["vk", "keyset 1", "10", "keyset 2"]);
+	assert_eq!(shape(&drain(&mut calls)), ["keyset 1", "10", "keyset 2"]);
 	let active = relay.active.as_ref().unwrap();
 	assert_eq!(active.set.id, 2);
 	assert_eq!(active.keys[0].pk_g2().as_slice(), &changed[0][33 + 48..], "keys rebuilt");
@@ -505,7 +504,7 @@ async fn a_dropped_lookup_is_handed_back_not_skipped() {
 	assert!(drain(&mut calls).is_empty(), "nothing sent");
 	assert_eq!(relay.last_block(), 0, "nothing recorded");
 	assert!(matches!(relay.handle(j).await.unwrap(), Handled::Done));
-	assert_eq!(shape(&drain(&mut calls)), ["vk", "keyset 1", "10"]);
+	assert_eq!(shape(&drain(&mut calls)), ["keyset 1", "10"]);
 
 	let ka = keys_of(&a);
 	let other_set = node(node_builder(HashMap::new(), move |_| (ka.clone(), 2), 10));
@@ -538,13 +537,6 @@ async fn sink_refusing_the_keyset_or_unreachable_is_fatal() {
 		|keys: Vec<[u8; 177]>| node(node_builder(HashMap::new(), move |_| (keys.clone(), 1), 10));
 
 	let (mut sink, _calls) = RecordingSink::new();
-	sink.verifier_key_answer = Outcome::Rejected { reason: "no".into() };
-	let (_dir0, store_0) = store();
-	let mut relay = Relay::new(make(keys.clone()), sink, setup(), store_0);
-	let r = relay.handle(signed(10, 1, &a)).await;
-	assert!(matches!(r, Err(Fatal::VerifierKeyRefused { .. })), "{r:?}");
-
-	let (mut sink, _calls) = RecordingSink::new();
 	sink.keyset_answer = Outcome::Rejected { reason: "no".into() };
 	let (_dir, store_a) = store();
 	let mut relay = Relay::new(make(keys.clone()), sink, setup(), store_a);
@@ -574,7 +566,7 @@ async fn older_blocks_and_older_sets_are_skipped() {
 	let mut relay = Relay::new(node(builder), sink, setup(), store);
 	relay.handle(signed(10, 1, &a)).await.unwrap();
 	relay.handle(signed(26, 2, &b)).await.unwrap();
-	assert_eq!(drain(&mut calls).len(), 5, "verifier key, keyset A, #10, keyset B, #26");
+	assert_eq!(drain(&mut calls).len(), 4, "keyset A, #10, keyset B, #26");
 
 	relay.handle(signed(18, 1, &a)).await.unwrap(); // an older block
 	relay.handle(signed(26, 2, &b)).await.unwrap(); // the same block again
@@ -600,7 +592,7 @@ async fn after_a_restart_older_sets_are_still_skipped() {
 		Relay::new(node(node_builder(HashMap::new(), sets.clone(), 40)), sink, setup(), store);
 	relay.handle(signed(10, 1, &a)).await.unwrap();
 	relay.handle(signed(26, 2, &b[..2])).await.unwrap();
-	assert_eq!(shape(&drain(&mut calls)), ["vk", "keyset 1", "10", "keyset 2"]);
+	assert_eq!(shape(&drain(&mut calls)), ["keyset 1", "10", "keyset 2"]);
 	assert_eq!((relay.last_block(), relay.store.state().set_id), (10, Some(2)));
 	drop(relay);
 
@@ -611,7 +603,7 @@ async fn after_a_restart_older_sets_are_still_skipped() {
 	relay.handle(signed(18, 1, &a)).await.unwrap();
 	assert!(drain(&mut calls).is_empty(), "set 1 is older than the sink's set 2");
 	relay.handle(signed(34, 2, &b)).await.unwrap();
-	assert_eq!(shape(&drain(&mut calls)), ["vk", "keyset 2", "34"]);
+	assert_eq!(shape(&drain(&mut calls)), ["keyset 2", "34"]);
 }
 
 /// A sink refusing the keyset of a rollover is fatal, and the set id in use stays the old one.
@@ -628,7 +620,7 @@ async fn a_refused_rollover_is_fatal_and_keeps_the_old_set() {
 	relay.sink.keyset_answer = Outcome::Rejected { reason: "no".into() };
 	let r = relay.handle(signed(26, 2, &a)).await;
 	assert!(matches!(r, Err(Fatal::KeysetRefused { set_id: 2, .. })), "{r:?}");
-	assert_eq!(shape(&drain(&mut calls)), ["vk", "keyset 1", "10", "keyset 2"]);
+	assert_eq!(shape(&drain(&mut calls)), ["keyset 1", "10", "keyset 2"]);
 	assert_eq!(relay.active.as_ref().map(|a| a.set.id), Some(1));
 }
 
@@ -643,7 +635,6 @@ async fn an_answer_the_call_cannot_have_is_fatal() {
 	let ok = || (Outcome::Success, Outcome::Success, Outcome::Verified);
 	// (verifier key, keyset, submission) answers, and the call the relay should name.
 	let cases = [
-		((Outcome::Verified, ok().1, ok().2), "the verifier key"),
 		((ok().0, Outcome::Accepted, ok().2), "the keyset commitment"),
 		((ok().0, ok().1, Outcome::Success), "a submission"),
 	];
@@ -672,7 +663,7 @@ async fn a_rejected_submission_is_recorded_and_passed() {
 	let (_dir, store) = store();
 	let mut relay = Relay::new(node(builder), sink, setup(), store);
 	relay.handle(justifications[0].clone()).await.unwrap();
-	assert_eq!(drain(&mut calls).len(), 3, "verifier key, keyset, submission");
+	assert_eq!(drain(&mut calls).len(), 2, "keyset, submission");
 	assert_eq!(relay.last_block(), justifications[0].block);
 }
 
@@ -758,7 +749,7 @@ async fn supervisor_retries_a_handed_back_justification() {
 			tokio::time::timeout(Duration::from_secs(30), calls.recv()).await.unwrap().unwrap(),
 		);
 	}
-	assert_eq!(shape(&seen), ["vk", "keyset 1", "10"]);
+	assert_eq!(shape(&seen), ["keyset 1", "10"]);
 	cancel.cancel();
 	assert!(tokio::time::timeout(Duration::from_secs(5), run).await.unwrap().unwrap().is_ok());
 }

@@ -182,6 +182,60 @@ fn verifier_key_is_set_once() {
 	assert_eq!(state.verifier_key, Some(key));
 }
 
+/// Started with the key from the setup file: only the keyset is needed, and the key is fixed.
+#[test]
+fn a_key_loaded_at_start_is_used_and_fixed() {
+	let key = setup().verifier_key().to_vec();
+	let mut state = State::new(Some(key.clone()));
+	let p = &fixture().1[0];
+	assert_rejected(state.submit(p.clone()), "no keyset commitment");
+	assert_eq!(state.set_keyset_commitment(set_id(p), fixture().0.clone()), Outcome::Success);
+	assert_eq!(state.submit(p.clone()), Outcome::Verified);
+	assert_eq!(state.set_verifier_key(key.clone()), Outcome::Success, "the same key again");
+	let other = Setup::new(DEFAULT_SEED + 1, 2).unwrap();
+	assert_rejected(state.set_verifier_key(other.verifier_key().to_vec()), "already installed");
+	assert_eq!(state.verifier_key, Some(key));
+}
+
+/// Only `verifier_key` is read, and each of its points is checked.
+#[test]
+fn load_verifier_key_reads_only_the_key_and_checks_it() {
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().join("setup.json");
+	Setup::new(DEFAULT_SEED, 5).unwrap().save(&path).unwrap();
+	let good: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+	let load = |edit: &dyn Fn(&mut Value)| {
+		let mut value = good.clone();
+		edit(&mut value);
+		std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+		load_verifier_key(&path).map_err(|e| e.to_string())
+	};
+	// Powers are not read: dropping them still gives the key.
+	assert_eq!(
+		load(&|v| {
+			v.as_object_mut().unwrap().remove("g1_monomial");
+		})
+		.unwrap(),
+		setup().verifier_key()
+	);
+	let error = |edit: &dyn Fn(&mut Value)| load(edit).unwrap_err();
+	assert!(error(&|v| v["format"] = "x".into()).contains("format"));
+	assert!(error(&|v| v["curve"] = "bn254".into()).contains("curve"));
+	assert!(
+		error(&|v| {
+			v.as_object_mut().unwrap().remove("verifier_key");
+		})
+		.contains("no verifier_key")
+	);
+	assert!(error(&|v| v["verifier_key"]["extra"] = 1.into()).contains("unknown field"));
+	let zero = format!("0x{}", "00".repeat(192));
+	assert!(error(&|v| v["verifier_key"]["g1"] = zero.clone().into()).contains("infinity"));
+	assert!(
+		error(&|v| v["verifier_key"]["tau_g2"] = v["verifier_key"]["g1"].clone())
+			.contains("verifier_key.tau_g2")
+	);
+}
+
 #[test]
 fn keyset_commitments_are_checked_and_set_ids_only_grow() {
 	let ours = fixture().0.clone();
@@ -322,7 +376,10 @@ fn below_threshold_is_rejected() {
 /// Runs on a single-threaded runtime: verifying happens on the owner thread, not on the runtime.
 #[tokio::test]
 async fn rpc_round_trip_with_the_relayers_sink() {
-	let (addr, server, mut owner) = start("127.0.0.1:0".parse().unwrap()).await.unwrap();
+	// Started with the verifier key, as `main` starts it from the setup file.
+	let vk = setup().verifier_key();
+	let (addr, server, mut owner) =
+		start("127.0.0.1:0".parse().unwrap(), Some(vk.to_vec())).await.unwrap();
 	let url = format!("ws://{addr}");
 	let mut sink = RpcSink::connect(&url).await.unwrap();
 	let reader = RpcClient::from_insecure_url(&url).await.unwrap();
@@ -333,9 +390,8 @@ async fn rpc_round_trip_with_the_relayers_sink() {
 	assert_eq!(sink.status().await.unwrap(), Status::default());
 	assert_eq!(get_commitment().await, None);
 	let (keyset, payloads) = fixture();
-	assert_rejected(sink.submit(&payloads[0]).await.unwrap(), "no verifier key");
+	assert_rejected(sink.submit(&payloads[0]).await.unwrap(), "no keyset commitment");
 
-	assert_eq!(sink.set_verifier_key(setup().verifier_key()).await.unwrap(), Outcome::Success);
 	let first_set = set_id(&payloads[0]);
 	assert_eq!(sink.set_keyset_commitment(first_set, keyset).await.unwrap(), Outcome::Success);
 	assert_eq!(
@@ -373,7 +429,6 @@ async fn rpc_round_trip_with_the_relayers_sink() {
 
 	// Hex with or without `0x`, as the relayer's `hex_bytes` reads it; empty bytes are a rejection,
 	// not an RPC error.
-	let vk = setup().verifier_key();
 	let r = reader.request::<Outcome>(SET_VERIFIER_KEY, rpc_params![hex::encode(vk)]).await;
 	assert_eq!(r.unwrap(), Outcome::Success);
 	let r = reader.request::<Outcome>(SET_VERIFIER_KEY, rpc_params!["0x"]).await;

@@ -5,7 +5,8 @@
 //! verified one.
 //!
 //! ```bash
-//! cargo run --release --example rust-light-client -- --listen 127.0.0.1:9955
+//! cargo run --release --example rust-light-client -- --listen 127.0.0.1:9955 \
+//!     --setup-file apk381_setup.json
 //! ```
 //!
 //! # Execution model: like a chain
@@ -22,7 +23,8 @@
 //!
 //! # What `apk_submit` checks (cheapest first)
 //!
-//! 1. A verifier key and a keyset commitment are installed.
+//! 1. A verifier key and a keyset commitment are
+//!    installed.
 //! 2. The signed commitment is 48 canonical SCALE bytes with one `"mh"` MMR root.
 //! 3. Its block is newer than the latest verified one, and its validator set id is the installed
 //!    keyset's.
@@ -34,9 +36,11 @@
 //!
 //! # Trusted set-up (proof of concept only)
 //!
-//! The verifier key and the keyset commitments are installed by whoever calls the methods, here
-//! the relayer, and trusted. In production the verifier key and the initial keyset commitment are
-//! set by an on-chain referendum, and each later keyset commitment is accepted only with an APK
+//! The verifier key is read at start from the setup file's `verifier_key` field (`--setup-file`,
+//! the file `apk-relayer generate-setup` writes) and trusted; the powers in the file are not read.
+//! If it cannot be read, the light client does not start. The keyset commitments are installed by
+//! whoever calls the methods, here the relayer, and trusted. In production the verifier key and
+//! the initial keyset commitment are set by an on-chain referendum, and each later keyset commitment is accepted only with an APK
 //! proof (like a BEEFY justification) that the current validator set approved the next one.
 //!
 //! Each keyset commitment is installed with its validator set id. Set ids only grow: an older id is
@@ -46,9 +50,8 @@
 //! **The set-up methods are not authenticated.** `apk_setVerifierKey` and
 //! `apk_setKeysetCommitment` take calls from any client that can reach `--listen`, so whoever
 //! reaches the port can do what the relayer does:
-//! - install a verifier key or a keyset of its own and so get forged proofs verified (the setup
-//!   seed is public anyway);
-//! - be first to install a verifier key: the relayer's own is then refused and it stops;
+//! - install a keyset of its own and so get forged proofs verified (the setup seed is public
+//!   anyway; a different verifier key is refused, since the one from the setup file is set);
 //! - install a keyset under a very large set id (`u64::MAX`): set ids only grow, so the relayer's
 //!   keysets are refused from then on, until the light client restarts.
 //!
@@ -56,22 +59,40 @@
 //! verifier takes these calls only from governance (the verifier key, the first keyset) or with a
 //! proof (later keysets).
 
-use std::net::SocketAddr;
+use std::{
+	net::SocketAddr,
+	path::{Path, PathBuf},
+};
 
 use apk_relayer::{
-	apk, bls, node,
+	apk::{
+		self,
+		bw6_767::{
+			encoding::{PointBE, ark_point_from_point_be},
+			setup::{CURVE, DEFAULT_SETUP_FILE, FORMAT, VerifierKeyBe},
+		},
+	},
+	bls, node,
 	sink::{
 		GET_COMMITMENT, Outcome, RelayPayload, SET_KEYSET_COMMITMENT, SET_VERIFIER_KEY, STATUS,
 		SUBMIT, Status, VerifiedCommitment,
 	},
 };
+use ark_bw6_767::{BW6_767, Fq, g1, g2};
+use ark_ec::{
+	AffineRepr,
+	short_weierstrass::{Affine, SWCurveConfig},
+};
+use ark_serialize::CanonicalSerialize;
 use clap::Parser;
 use jsonrpsee::{
 	RpcModule,
 	server::{Server, ServerHandle},
 	types::ErrorObjectOwned,
 };
+use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot, watch};
+use w3f_pcs::pcs::kzg::params::RawKzgVerifierKey;
 
 /// Verifies relayed BEEFY signed commitments (APK proof + aggregate BLS signature).
 #[derive(Parser, Debug)]
@@ -82,6 +103,9 @@ struct Args {
 	/// Address of the JSON-RPC (WebSocket and HTTP) server.
 	#[arg(long, default_value = "127.0.0.1:9955")]
 	listen: SocketAddr,
+	/// The setup file `apk-relayer generate-setup` writes; only its `verifier_key` is read.
+	#[arg(long, value_name = "FILE", env = "APK_SETUP_FILE", default_value = DEFAULT_SETUP_FILE)]
+	setup_file: PathBuf,
 	/// Log filter (`RUST_LOG` overrides it).
 	#[arg(long, default_value = "info")]
 	log: String,
@@ -99,7 +123,27 @@ async fn main() -> std::process::ExitCode {
 			return std::process::ExitCode::FAILURE;
 		},
 	}
-	let (addr, server, mut owner) = match start(args.listen).await {
+	let verifier_key = match load_verifier_key(&args.setup_file) {
+		Ok(key) => {
+			let hash = Sha256::digest(&key);
+			tracing::info!(
+				file = %args.setup_file.display(),
+				verifier_key = %format!("0x{}…", hex::encode(&hash[..8])),
+				"verifier key loaded from the setup file"
+			);
+			Some(key)
+		},
+		Err(e) => {
+			tracing::error!(
+				file = %args.setup_file.display(),
+				error = %e,
+				"cannot load the verifier key; not starting (make the file with `apk-relayer \
+				 generate-setup`)"
+			);
+			return std::process::ExitCode::FAILURE;
+		},
+	};
+	let (addr, server, mut owner) = match start(args.listen, verifier_key).await {
 		Ok(started) => started,
 		Err(e) => {
 			tracing::error!(listen = %args.listen, error = %e, "cannot start the server");
@@ -156,6 +200,11 @@ struct Snapshot {
 }
 
 impl State {
+	/// The state at start: the verifier key from the setup file, if it could be read.
+	fn new(verifier_key: Option<Vec<u8>>) -> Self {
+		Self { verifier_key, ..Self::default() }
+	}
+
 	fn snapshot(&self) -> Snapshot {
 		Snapshot {
 			keyset: self.keyset.as_ref().map(|k| (k.set_id, k.size)),
@@ -279,8 +328,12 @@ enum Request {
 
 /// The owner thread: applies the calls one at a time, in arrival order, and publishes the state
 /// after each. Ends when every sender is gone (the server stopped).
-fn owner(mut requests: mpsc::Receiver<Request>, snapshots: watch::Sender<Snapshot>) {
-	let mut state = State::default();
+fn owner(
+	mut requests: mpsc::Receiver<Request>,
+	snapshots: watch::Sender<Snapshot>,
+	verifier_key: Option<Vec<u8>>,
+) {
+	let mut state = State::new(verifier_key);
 	while let Some(request) = requests.blocking_recv() {
 		match request {
 			Request::SetVerifierKey(key, reply) => {
@@ -358,14 +411,18 @@ struct Context {
 	snapshot: watch::Receiver<Snapshot>,
 }
 
-/// Starts the owner thread and the JSON-RPC server on `listen`. Returns the bound address, the
-/// server, and a snapshot receiver whose `changed()` fails once the owner has stopped.
+/// Starts the owner thread, holding `verifier_key`, and the JSON-RPC server on `listen`. Returns
+/// the bound address, the server, and a snapshot receiver whose `changed()` fails once the owner
+/// has stopped.
 async fn start(
 	listen: SocketAddr,
+	verifier_key: Option<Vec<u8>>,
 ) -> Result<(SocketAddr, ServerHandle, watch::Receiver<Snapshot>), Box<dyn std::error::Error>> {
 	let (requests, rx) = mpsc::channel(64);
 	let (snapshots, snapshot) = watch::channel(Snapshot::default());
-	std::thread::Builder::new().name("owner".into()).spawn(move || owner(rx, snapshots))?;
+	std::thread::Builder::new()
+		.name("owner".into())
+		.spawn(move || owner(rx, snapshots, verifier_key))?;
 	let owner_alive = snapshot.clone();
 
 	let mut module = RpcModule::new(Context { requests, snapshot });
@@ -416,6 +473,43 @@ fn decode_hex(hex: &str) -> Result<Vec<u8>, ErrorObjectOwned> {
 	hex::decode(hex.strip_prefix("0x").unwrap_or(hex)).map_err(|e| {
 		ErrorObjectOwned::owned(-32602, format!("invalid params: bad hex: {e}"), None::<()>)
 	})
+}
+
+/// The compressed verifier key (what `apk::verify` takes) from a setup file, read from its
+/// `verifier_key` field only: the powers are neither read nor checked. Checks the format and the
+/// curve, and that each point is on its curve, in its subgroup and not the point at infinity.
+fn load_verifier_key(path: &Path) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+	let mut value: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+	if value["format"] != FORMAT {
+		return Err(format!("format {}, expected {FORMAT:?}", value["format"]).into());
+	}
+	if value["curve"] != CURVE {
+		return Err(format!("curve {}, expected {CURVE:?}", value["curve"]).into());
+	}
+	let field = value.get_mut("verifier_key").ok_or("no verifier_key")?;
+	let vk: VerifierKeyBe = serde_json::from_value(field.take())?;
+	let vk = RawKzgVerifierKey::<BW6_767> {
+		g1: decode_point::<g1::Config>(&vk.g1, "g1")?,
+		g2: decode_point::<g2::Config>(&vk.g2, "g2")?,
+		tau_in_g2: decode_point::<g2::Config>(&vk.tau_g2, "tau_g2")?,
+	};
+	let mut key = Vec::with_capacity(vk.compressed_size());
+	vk.serialize_compressed(&mut key)?;
+	apk::check_verifier_key(&key)?;
+	Ok(key)
+}
+
+/// Decodes `verifier_key.<what>`, refusing the point at infinity.
+fn decode_point<P: SWCurveConfig<BaseField = Fq>>(
+	bytes: &PointBE,
+	what: &str,
+) -> Result<Affine<P>, String> {
+	let point =
+		ark_point_from_point_be::<P>(bytes).map_err(|e| format!("verifier_key.{what}: {e}"))?;
+	if point.is_zero() {
+		return Err(format!("verifier_key.{what}: the point at infinity"));
+	}
+	Ok(point)
 }
 
 #[cfg(test)]

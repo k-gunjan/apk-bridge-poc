@@ -99,12 +99,14 @@ pub struct Relay<S: Sink> {
 	store: Store,
 	active: Option<Active>,
 	/// Whether this run has installed the verifier key on the sink yet.
+	#[allow(dead_code)]
 	verifier_key_installed: bool,
 }
 
 impl<S: Sink> Relay<S> {
-	/// A relay with nothing installed yet: the first justification installs the verifier key and
-	/// its keyset on the sink (the sink may have restarted and lost them).
+	/// A relay with nothing installed yet: the first justification installs its keyset on the sink
+	/// (the sink may have restarted and lost it). The sink knows the verifier key already, from
+	/// the setup file.
 	pub fn new(node: NodeClient, sink: S, setup: Setup, store: Store) -> Self {
 		Self { node, sink, setup, store, active: None, verifier_key_installed: false }
 	}
@@ -291,22 +293,10 @@ impl<S: Sink> Relay<S> {
 				return Ok(SetReady::Skip);
 			},
 		};
-		// Trusted in this PoC (see the module docs): the verifier key once per run, then the
-		// keyset commitment, both on the relayer's word. In production the verifier key and the
-		// first commitment come from an on-chain referendum and later ones need an APK proof that
-		// the current set approved them.
-		if !self.verifier_key_installed {
-			match self.sink.set_verifier_key(self.setup.verifier_key()).await? {
-				Outcome::Success => tracing::info!("verifier key installed on the verifier"),
-				Outcome::Rejected { reason } => {
-					return Err(Fatal::VerifierKeyRefused { reason });
-				},
-				outcome => {
-					return Err(Fatal::UnexpectedOutcome { call: "the verifier key", outcome });
-				},
-			}
-			self.verifier_key_installed = true;
-		}
+		// Trusted in this PoC (see the module docs): the keyset commitment on the relayer's word.
+		// The sink loads the verifier key from the setup file. In production the verifier key and
+		// the first commitment come from an on-chain referendum and later ones need an APK proof
+		// that the current set approved them.
 		self.install_keyset(set.id, &keyset).await?;
 		tracing::info!(
 			set_id = set.id,
