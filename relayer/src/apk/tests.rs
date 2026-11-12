@@ -263,9 +263,9 @@ fn setup_is_deterministic_in_the_seed() {
 	assert!(matches!(Setup::new(1, 0), Err(Error::EmptyKeyset)));
 }
 
-/// For one seed a larger setup extends a smaller one, so the relayer and the light client can be
-/// configured with different sizes: same verifier key, same keyset commitments, and a proof made
-/// under one verifies against a commitment made under the other.
+/// For one seed a larger setup extends a smaller one, so setup files of different sizes agree:
+/// same verifier key, same keyset commitments, and a proof made under one verifies against a
+/// commitment made under the other.
 #[test]
 fn setups_of_any_size_agree() {
 	let small = Setup::new(SEED, 5).unwrap();
@@ -304,9 +304,9 @@ fn max_keyset_size_is_exact_and_enforced() {
 }
 
 /// Known answer for the default seed: if a dependency upgrade (e.g. `rand`'s `StdRng`, used inside
-/// `InsecureSetup`) changes the generated parameters, this fails instead of the relayer and the
-/// light client silently disagreeing. (The verifier key does not depend on the size, so a setup for
-/// one key suffices.)
+/// `InsecureSetup`) changes the generated parameters, this fails instead of a regenerated setup
+/// file silently holding another verifier key. (The verifier key does not depend on the size, so a
+/// setup for one key suffices.)
 #[test]
 fn default_seed_known_answer() {
 	let setup = Setup::new(DEFAULT_SEED, 1).unwrap();

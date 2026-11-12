@@ -14,8 +14,9 @@
 //! ```
 //!
 //! `g1_monomial[i]` = τⁱ·g1 and `g2_monomial` = `[g2, τ·g2]`. `max_keyset_size` and
-//! `verifier_key` are for readers; [`load`] returns
-//! them as [`FileClaims`] and the caller compares them with what it derives from the powers.
+//! `verifier_key` are for readers: a verifier needs only the verifier key (the light client reads
+//! only that field). [`load`] returns both as [`FileClaims`], and the caller compares them with
+//! what it derives from the powers.
 
 use apk_proofs::{Apk381, Bls12_381Config, PcsParamsOf, setup::InsecureSetup};
 use ark_bw6_767::{BW6_767, Fq, Fr, G1Affine, G1Projective};
@@ -39,19 +40,20 @@ use w3f_pcs::pcs::{PcsParams, kzg::urs::URS};
 use super::encoding::{EncodingError, PointBE, ark_point_from_point_be, ark_point_to_point_be};
 use crate::{OUTER_POINT_LEN as POINT_LEN, VK_LEN, apk::Error};
 
-/// The `format`` this module writes and the only one it reads.
+/// The `format` this module writes and the only one it reads.
 pub const FORMAT: &str = "apk381-kzg-urs/v1";
-/// Where the relayer reads the setup from and `generate-setup` writes it, by default.
+/// Where `generate-setup` writes the setup, and the relayer and the light client read it, by
+/// default.
 pub const DEFAULT_SETUP_FILE: &str = "apk381_setup.json";
 /// The `curve` this module writes and the only one it reads.
 pub const CURVE: &str = "bw6-767";
-/// The KZG parameters: powers of tau on BW6-767
+/// The KZG parameters: powers of τ on BW6-767.
 pub type Urs = URS<BW6_767>;
 
 // Fails to compile if apk-proofs ever changes the PCS of `Bls12_381Config`.
 const _: fn(PcsParamsOf<Bls12_381Config>) -> Urs = |params| params;
 
-/// The verifier key `(g1, g2, tau.g2)` as big-endian points.
+/// The verifier key `(g1, g2, τ·g2)` as big-endian points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerifierKeyBe {
@@ -61,7 +63,7 @@ pub struct VerifierKeyBe {
 }
 
 impl VerifierKeyBe {
-	/// The verifier key of URS.
+	/// The verifier key of `urs`.
 	pub fn of(urs: &Urs) -> Self {
 		let vk = urs.raw_vk();
 		Self {
@@ -89,6 +91,8 @@ pub struct FileClaims {
 	pub max_keyset_size: usize,
 	pub verifier_key: VerifierKeyBe,
 }
+
+/// The file, as written and read.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetupFile {
@@ -108,7 +112,8 @@ pub fn generate_insecure_setup(seed: u64, max_keyset_size: usize) -> Result<Urs,
 		.map_err(|e| Error::Setup(e.to_string()))
 }
 
-/// Writes `urs` to `path`, replacing the existing file if it exists.
+/// Writes `urs` to `path`, replacing the file if it exists. Writes a temporary file next to it
+/// and renames it into place, so a crash never leaves half a file at `path`.
 pub fn save(path: &Path, urs: &Urs, max_keyset_size: usize) -> Result<(), Error> {
 	let file = SetupFile {
 		format: FORMAT.into(),
@@ -127,6 +132,9 @@ pub fn save(path: &Path, urs: &Urs, max_keyset_size: usize) -> Result<(), Error>
 	fs::rename(&tmp, path).map_err(|source| Error::Io { path: path.to_owned(), source })
 }
 
+/// Reads a setup file and checks it: the format and curve, at least two powers in G1 and exactly
+/// two in G2, every point canonical, on its curve, in its subgroup and not the point at infinity,
+/// and all powers powers of one τ ([`check_consistency`]).
 pub fn load(path: &Path) -> Result<(Urs, FileClaims), Error> {
 	let bytes = fs::read(path).map_err(|source| Error::Io { path: path.to_owned(), source })?;
 	let file: SetupFile = serde_json::from_slice(&bytes)?;
@@ -203,6 +211,7 @@ fn decode_powers<P: SWCurveConfig<BaseField = Fq>>(
 		.collect()
 }
 
+/// `<path>.tmp`, in the same directory so the rename stays on one filesystem.
 fn tmp_path(path: &Path) -> PathBuf {
 	let mut name = path.file_name().unwrap_or_default().to_owned();
 	name.push(".tmp");

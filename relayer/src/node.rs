@@ -118,8 +118,8 @@ pub struct DecodedJustification {
 	pub signed_commitment: [u8; COMMITMENT_LEN],
 	/// One slot per validator, in on-chain order.
 	///
-	/// The number of slots is what the proof itself states;
-	/// [`DecodedJustification::check_against`] compares it with the real validator set.
+	/// The number of slots is what the proof itself states; [`DecodedJustification::check_against`]
+	/// compares it with the real validator set.
 	pub signatures: Vec<Option<[u8; PAIRED_SIG_LEN]>>,
 }
 
@@ -149,8 +149,8 @@ impl DecodedJustification {
 ///
 /// Checks: the bytes decode completely and re-encode to the same bytes (the compact encoding's
 /// `unpack` silently accepts a signer bitfield that disagrees with the number of signatures; the
-/// round trip rejects that); the payload is exactly one `"mh"` entry with
-/// a 32-byte MMR root; the commitment is 48 bytes; every signature is 177 bytes.
+/// round trip rejects that); the payload is exactly one `"mh"` entry with a 32-byte MMR root; the
+/// commitment is 48 bytes; every signature is 177 bytes.
 pub fn decode_justification(bytes: &[u8]) -> Result<DecodedJustification, Error> {
 	let VersionedFinalityProof::V1(signed) = decode_proof(bytes)?;
 	let commitment = signed.commitment;
@@ -516,8 +516,7 @@ enum Exit {
 /// An item is sent only if its block is above `last_forwarded`, which then moves to it: no
 /// duplicates across backfill, live and resubscribe. A live item that does not decode is skipped
 /// with a warning: the node stores the same bytes in the block that it sends to subscribers, so
-/// re-reading it would not help. On any interruption it
-/// waits `backoff` and starts again. Every wait is on the stream, an RPC, the channel, the backoff
+/// re-reading it would not help. On any interruption it waits `backoff` and starts again. Every wait is on the stream, an RPC, the channel, the backoff
 /// or `cancel`: no polling.
 ///
 /// `last_forwarded` is the last block already handled (0 on a fresh start). Returns when `cancel`
@@ -702,7 +701,7 @@ async fn backfill(
 		forwarded += 1;
 	}
 	// Blocks without a justification of their own are normal: BEEFY signs only some.
-	tracing::info!(from_block = from, to_block = head, forwarded, "backfill done");
+	tracing::info!(from_block = from, to_block = head, forwarded_count = forwarded, "backfill done, all the messages are in the queue to be relayed");
 	Ok(true)
 }
 

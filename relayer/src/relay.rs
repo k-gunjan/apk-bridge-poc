@@ -7,26 +7,27 @@
 //! 2. skip it if its block is not above the last one submitted, or its set id is below the
 //!    stored one;
 //! 3. if its set id is not the one in use, look the set up at its block and install its keyset
-//!    commitment on the sink under that id (the verifier key first, once per run). Same keys as
-//!    the set in use (a session rollover): the same commitment again; otherwise a new one;
+//!    commitment on the sink under that id. Same keys as the set in use (a session rollover):
+//!    the same commitment again; otherwise a new one;
 //! 4. check it against the set, aggregate the signatures and check the aggregate (`bls`);
 //! 5. prove the aggregate key (`apk`);
 //! 6. submit, and store its block as the one to resume after.
 //!
 //! A justification that cannot be relayed (older than what was relayed, bad data, a set the node
 //! does not have or with an unusable key, below threshold, a proving error) is logged and skipped;
-//! the next one is tried. A lookup that fails
-//! because the node connection dropped is not a reason to skip: [`Handled::Retry`] hands the
-//! justification back, and the supervisor retries it after a backoff, before any later one. What
-//! cannot be recovered from is [`Fatal`] and stops the relayer.
+//! the next one is tried. A lookup that fails because the node connection dropped is not a reason
+//! to skip: [`Handled::Retry`] hands the justification back, and the supervisor retries it after a
+//! backoff, before any later one. What cannot be recovered from is [`Fatal`] and stops the
+//! relayer.
 //!
 //! # Trusted set-up of the verifier (proof of concept only)
 //!
-//! The relayer installs the verifier key and each keyset commitment on the sink on its own
-//! authority; nothing proves to the sink that the keys are the chain's BEEFY authorities. In
-//! production the verifier key and the initial keyset commitment are set once by an on-chain
-//! referendum, and every later keyset commitment is accepted only with an APK proof, like a BEEFY
-//! justification, that the current validator set approved the next one.
+//! The relayer installs each keyset commitment on the sink on its own authority; nothing proves
+//! to the sink that the keys are the chain's BEEFY authorities. The verifier key is not sent: the
+//! sink reads it from the same setup file. In production the verifier key and the initial keyset
+//! commitment are set once by an on-chain referendum, and every later keyset commitment is
+//! accepted only with an APK proof, like a BEEFY justification, that the current validator set
+//! approved the next one.
 
 use crate::{
 	apk::{self, Keyset, Setup},
@@ -42,7 +43,7 @@ pub enum Fatal {
 	/// The validator set is larger than the setup supports. This needs a larger setup
 	/// (`generate-setup --max-keyset-size`).
 	#[error(
-		"validator set {set_id} has {n} keys, the setup supports {max}; generate a larger setup (eg. generate-setup --max-keyset-size) and restart"
+		"validator set {set_id} has {n} keys, the setup supports {max}; generate a larger setup (e.g. generate-setup --max-keyset-size) and restart"
 	)]
 	SetupTooSmall { set_id: u64, n: usize, max: usize },
 	/// The sink is unreachable, or answered off-protocol.
@@ -223,16 +224,16 @@ impl<S: Sink> Relay<S> {
 				%signers,
 				prove_ms,
 				submit_ms,
+				?outcome,
 				"commitment relayed; APK proof verified"
 			),
 		}
 		Ok(Handled::Done)
 	}
 
-	/// Makes the validator set that signed `d` the active one, installing the verifier key (once
-	/// per run) and its keyset on the sink. [`SetReady::Skip`] if the
-	/// justification has to be skipped (the node has no such set, or the keys are unusable),
-	/// [`SetReady::Retry`] if the node connection dropped during the lookup.
+	/// Makes the validator set that signed `d` the active one, installing its keyset on the sink.
+	/// [`SetReady::Skip`] if the justification has to be skipped (the node has no such set, or the
+	/// keys are unusable), [`SetReady::Retry`] if the node connection dropped during the lookup.
 	async fn use_set_of(
 		&mut self,
 		j: &Justification,
@@ -330,6 +331,7 @@ fn short_hash(hash: &[u8; 32]) -> String {
 	format!("0x{}…", hex::encode(&hash[..8]))
 }
 
+/// The set's paired keys, validated, in on-chain order.
 fn set_keys(set: &ValidatorSet) -> Result<Vec<Key>, bls::Error> {
 	set.validators.iter().map(|k| Key::from_paired(k)).collect()
 }

@@ -23,7 +23,7 @@ fn rng() -> ChaCha20Rng {
 	ChaCha20Rng::seed_from_u64(7)
 }
 
-/// A small setup made once
+/// A small setup, made once: tests change copies of it.
 fn urs() -> &'static Urs {
 	static URS: OnceLock<Urs> = OnceLock::new();
 	URS.get_or_init(|| setup::generate_insecure_setup(1, 5).unwrap())

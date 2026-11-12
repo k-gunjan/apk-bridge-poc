@@ -33,14 +33,15 @@ it independently; other verifier implementations can test against it.
   already returns the set that signs B's commitment, so the relayer reads the set at the block only
   (no parent-block fallback).
 - **Stored justifications are not only on mandatory blocks.** The BEEFY worker stores the
-  justification of every block it finalizes; about one block in eight has one. Only mandatory blocks are guaranteed.
+  justification of every block it finalizes; about one block in eight has one. Only mandatory
+  blocks are guaranteed.
 - **Partial bitfields are normal.** With all 5 validators up, justifications usually carry 4 of 5
   signatures.
 - **Rate.** About one live justification every 48 s (every ~8 blocks of 6 s).
 - **JSON shape.** `chain_getBlock(hash).justifications` is an array of `[engine_id, data]` pairs,
   both **arrays of numbers** (e.g. `[66,69,69,70]` for `BEEF`). `beefy_subscribeJustifications`
   items are `0x` hex strings.
-- **Node feature.** The Westend runtime always uses `ecdsa_bls_crypto` for BEEFY, even on a node built
-  without `bls-beefy-experimental`; such a node never votes and `beefy_getFinalizedHead` keeps
-  returning `EndpointNotReady`. The relayer assumes a node with the feature; against one without it
+- **Node feature.** The Westend runtime always uses `ecdsa_bls_crypto` for BEEFY, even on a node
+  built without `bls-beefy-experimental`; such a node never votes and `beefy_getFinalizedHead`
+  keeps returning `EndpointNotReady`. The relayer assumes a node with the feature; against one without it
   the source loop keeps retrying and warns that BEEFY is not ready.

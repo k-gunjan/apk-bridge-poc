@@ -17,9 +17,9 @@
 //! a larger setup is configured; the setup is never regenerated on the fly.
 //!
 //! For one seed the verifier key does not depend on that size: `InsecureSetup::params` draws
-//! `(τ, g1, g2)` before any size-dependent work and computes the powers as a prefix. So the
-//! relayer and the light client may be configured with different sizes and still agree on
-//! [`Setup::verifier_key`].
+//! `(τ, g1, g2)` before any size-dependent work and computes the powers as a prefix. So setup
+//! files of different sizes made from one seed share [`Setup::verifier_key`], and a light client
+//! holding that key verifies proofs made under any of them.
 
 use apk_proofs::{
 	AccountablePublicInputOf, Apk381, ApkConfig, ApkError, Bitmask, Bls12_381Config,
@@ -98,11 +98,10 @@ pub enum Error {
 	Apk(#[from] ApkError),
 }
 
-/// The default setup seed, shared by the relayer and the light client. Public on purpose: the
-/// setup is insecure anyway.
+/// The default seed of `generate-setup`. Public on purpose: the setup is insecure anyway.
 pub const DEFAULT_SEED: u64 = 0x00a9_cb12;
 
-/// **INSECURE** KZG parameters, made once from a seed for a maximum keyset size(or loaded from a
+/// **INSECURE** KZG parameters, made once from a seed for a maximum keyset size (or loaded from a
 /// file), with what is derived from them.
 pub struct Setup {
 	params: PcsParamsOf<Bls12_381Config>,
@@ -118,8 +117,8 @@ impl Setup {
 	/// seeded with `seed`.
 	///
 	/// Deterministic for a given build. `InsecureSetup` reseeds a `rand` `StdRng`, whose output may
-	/// change between `rand` releases, so the relayer and the light client must be built from the
-	/// same lockfile. A test pins the verifier key for [`DEFAULT_SEED`].
+	/// change between `rand` releases, so only builds from the same lockfile make the same setup
+	/// from one seed. A test pins the verifier key for [`DEFAULT_SEED`].
 	pub fn new(seed: u64, max_keyset_size: usize) -> Result<Self, Error> {
 		if max_keyset_size == 0 {
 			return Err(Error::EmptyKeyset);
@@ -144,7 +143,7 @@ impl Setup {
 		self.max_keyset_size
 	}
 
-	/// Saves the setup to `path` (replacing it), [`Setup::load`] reads from here.
+	/// Saves the setup to `path`, replacing the file if it exists; [`Setup::load`] reads it back.
 	pub fn save(&self, path: &Path) -> Result<(), Error> {
 		bw6_767::setup::save(path, &self.params, self.max_keyset_size)
 	}
@@ -394,9 +393,8 @@ fn decode_public_input(bytes: &[u8]) -> Result<AccountablePublicInputOf<Bls12_38
 /// `domain_size == Apk381::domain_size(keyset_size)`, the domain `commit_keyset` uses (which is
 /// always larger than the keyset).
 ///
-/// The commitment comes from the relayer's own keyset (built from the node's validator set), so
-/// its sizes are not bounded here; the size limit is [`Setup::max_keyset_size`], checked by
-/// [`Keyset::new`].
+/// Its sizes are not bounded here: the relayer's limit is [`Setup::max_keyset_size`], checked by
+/// [`Keyset::new`], and the light client trusts whoever installs a commitment (proof of concept).
 fn decode_keyset_commitment(bytes: &[u8]) -> Result<KeysetCommitmentOf<Bls12_381Config>, Error> {
 	let commitment: KeysetCommitmentOf<Bls12_381Config> = decode_exact(bytes, "keyset commitment")?;
 	let (keyset_size, domain_size) = (commitment.keyset_size, commitment.domain_size);

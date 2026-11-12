@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! BW6-767 points (G1 or G2) as big-endian bytes, uncompressed and without flags: `x ‖ y`, each
-//! coordinate 96 bytes.
+//! coordinate 96 bytes. The point at infinity is all zeros, which is not a valid `x ‖ y` because
+//! `(0, 0)` is on neither curve.
+//!
+//! Arkworks' own encoding is little-endian with a flag byte (193 B uncompressed), which EVM code
+//! does not read. Both G1 and G2 of BW6-767 are over the base field Fq, so one codec does both.
 
 use ark_ec::{
 	AffineRepr,
@@ -23,10 +27,14 @@ pub enum EncodingError {
 	NotOnCurve,
 	#[error("not in the prime-order subgroup")]
 	NotInSubgroup,
-	/// The point at infinity where a real point is needed. [`point_from_be`] itself accepts it.
+	/// The point at infinity where a real point is needed. [`ark_point_from_point_be`] itself
+	/// accepts it.
 	#[error("the point at infinity")]
 	Identity,
 }
+
+/// A point as `x ‖ y`, big-endian; all zeros is the point at infinity. In JSON: `"0x"` and 384
+/// hex digits.
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub struct PointBE(pub [u8; POINT_LEN]);
 
@@ -58,7 +66,7 @@ impl<'de> Deserialize<'de> for PointBE {
 	}
 }
 
-/// Converts an arkworks Short Weierstrass point to a big-endian byte representation
+/// Encodes a point as `x ‖ y`, big-endian; the point at infinity becomes all zeros.
 pub fn ark_point_to_point_be<P>(p: &Affine<P>) -> PointBE
 where
 	P: SWCurveConfig,
@@ -76,7 +84,9 @@ where
 	PointBE(bytes)
 }
 
-/// Converts a big-endian byte representation back to an arkworks Short Weierstrass point.
+/// Decodes `x ‖ y`: each coordinate below the field modulus, the point on the curve and in the
+/// prime-order subgroup. All zeros decodes to the point at infinity; callers that must not accept
+/// it check for it.
 pub fn ark_point_from_point_be<P>(point_be: &PointBE) -> Result<Affine<P>, EncodingError>
 where
 	P: SWCurveConfig,

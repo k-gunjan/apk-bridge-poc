@@ -68,9 +68,9 @@ pub enum Error {
 ///
 /// That pk_G1 and pk_G2 share one secret is not checked per key: providing valid keys is the
 /// network's job, and the relayer relies on it. The chain checks a proof of possession binding both
-/// halves whenever keys are set (`pallet_session::set_keys`), and
-/// the genesis keys of this PoC's network are derived from the node's own dev seeds with the node's
-/// own key type (`network/gen-chainspec`), so both halves always share the secret.
+/// halves whenever keys are set (`pallet_session::set_keys`), and the genesis keys of this PoC's
+/// network are derived from the node's own dev seeds with the node's own key type
+/// (`network/gen-chainspec`), so both halves always share the secret.
 ///
 /// A key whose halves disagree (possible only through unchecked genesis keys) is not caught by the
 /// node, which checks votes against pk_G1, and makes every commitment it signs fail
@@ -273,8 +273,7 @@ fn take<const N: usize>(bytes: &[u8], from: usize) -> [u8; N] {
 ///
 /// The canonical check matters for the identity: ark-bls12-381 0.4 returns the identity as soon
 /// as the infinity flag is set, without looking at the other flag or the remaining bytes, so
-/// `0xe0…` or `0xc0‖garbage` would parse.
-/// arkworks 0.6 accepts only `0xc0‖0…`.
+/// `0xe0…` or `0xc0‖garbage` would parse. arkworks 0.6 accepts only `0xc0‖0…`.
 fn parse_g1(what: &'static str, bytes: &[u8; G1_LEN]) -> Result<G1Affine, Error> {
 	let p = G1Affine::deserialize_with_mode(&bytes[..], Compress::Yes, Validate::Yes)
 		.map_err(|_| Error::InvalidPoint { what })?;
@@ -294,9 +293,9 @@ fn parse_g2(what: &'static str, bytes: &[u8; G2_LEN]) -> Result<G2Affine, Error>
 	Ok(p)
 }
 
-/// Never panics: a compressed BLS12-381 G1 point, the identity included, is exactly
-/// `G1_LEN` = 48 bytes (its `serialized_size`), and
-/// serializing into a slice fails only if the slice is shorter than that. A test checks both sizes.
+/// Never panics: a compressed BLS12-381 G1 point, the identity included, is exactly `G1_LEN` = 48
+/// bytes (its `serialized_size`), and serializing into a slice fails only if the slice is shorter
+/// than that. A test checks both sizes.
 #[inline]
 fn g1_bytes(p: &G1Affine) -> [u8; G1_LEN] {
 	let mut out = [0u8; G1_LEN];

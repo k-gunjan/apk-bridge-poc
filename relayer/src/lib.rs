@@ -25,6 +25,9 @@ pub const G1_LEN: usize = 48;
 /// Compressed BLS12-381 G2 point: a pk_G2 or an apk_G2.
 pub const G2_LEN: usize = 96;
 
+/// One BW6-767 base field element (Fq, 767 bits), big-endian.
 pub const FQ_LEN: usize = 96;
-pub const OUTER_POINT_LEN: usize = 2 * FQ_LEN; // 192 bytes for each point in bw6_767
-pub const VK_LEN: usize = 3 * OUTER_POINT_LEN; // 576 bytes; g1 || g2 || τ·g2
+/// One BW6-767 point (G1 or G2), uncompressed big-endian `x ‖ y`.
+pub const OUTER_POINT_LEN: usize = 2 * FQ_LEN;
+/// A verifier key as uncompressed big-endian points: `g1 ‖ g2 ‖ τ·g2`.
+pub const VK_LEN: usize = 3 * OUTER_POINT_LEN;

@@ -287,7 +287,7 @@ async fn captured_justifications_are_relayed_and_verify() {
 	}
 
 	let calls = drain(&mut calls);
-	// The verifier key, then before each set id its keyset, then that set's submissions. The
+	// Before each set id its keyset, then that set's submissions. The
 	// fixture spans a session rollover (set 6 → 7, same keys): the same keyset commitment is
 	// installed again under set id 7.
 	let set_ids: Vec<u64> = justifications
@@ -624,8 +624,8 @@ async fn a_refused_rollover_is_fatal_and_keeps_the_old_set() {
 	assert_eq!(relay.active.as_ref().map(|a| a.set.id), Some(1));
 }
 
-/// An answer the call cannot have is off-protocol and fatal: `verified` to the verifier key,
-/// `accepted` to a keyset, `success` to a submission.
+/// An answer the call cannot have is off-protocol and fatal: `accepted` to a keyset, `success` to
+/// a submission.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_answer_the_call_cannot_have_is_fatal() {
 	let a = pairs("A", 5);
@@ -633,7 +633,8 @@ async fn an_answer_the_call_cannot_have_is_fatal() {
 	let make =
 		|keys: Vec<[u8; 177]>| node(node_builder(HashMap::new(), move |_| (keys.clone(), 1), 10));
 	let ok = || (Outcome::Success, Outcome::Success, Outcome::Verified);
-	// (verifier key, keyset, submission) answers, and the call the relay should name.
+	// (verifier key, keyset, submission) answers, and the call the relay should name. The verifier
+	// key answer is never asked for: the relay does not install the key.
 	let cases = [
 		((ok().0, Outcome::Accepted, ok().2), "the keyset commitment"),
 		((ok().0, ok().1, Outcome::Success), "a submission"),

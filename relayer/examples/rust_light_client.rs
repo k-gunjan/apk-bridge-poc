@@ -23,8 +23,7 @@
 //!
 //! # What `apk_submit` checks (cheapest first)
 //!
-//! 1. A verifier key and a keyset commitment are
-//!    installed.
+//! 1. A verifier key and a keyset commitment are installed.
 //! 2. The signed commitment is 48 canonical SCALE bytes with one `"mh"` MMR root.
 //! 3. Its block is newer than the latest verified one, and its validator set id is the installed
 //!    keyset's.
@@ -40,8 +39,9 @@
 //! the file `apk-relayer generate-setup` writes) and trusted; the powers in the file are not read.
 //! If it cannot be read, the light client does not start. The keyset commitments are installed by
 //! whoever calls the methods, here the relayer, and trusted. In production the verifier key and
-//! the initial keyset commitment are set by an on-chain referendum, and each later keyset commitment is accepted only with an APK
-//! proof (like a BEEFY justification) that the current validator set approved the next one.
+//! the initial keyset commitment are set by an on-chain referendum, and each later keyset
+//! commitment is accepted only with an APK proof (like a BEEFY justification) that the current
+//! validator set approved the next one.
 //!
 //! Each keyset commitment is installed with its validator set id. Set ids only grow: an older id is
 //! refused, and the same id again only with the same commitment (a relayer restart re-sends it).
@@ -174,7 +174,8 @@ async fn main() -> std::process::ExitCode {
 /// What the light client holds, like a verifier contract's storage.
 #[derive(Default)]
 struct State {
-	/// Set once; the same key again is accepted, another one is not.
+	/// Read from the setup file at start. Set once: the same key again is accepted, another one
+	/// is not.
 	verifier_key: Option<Vec<u8>>,
 	/// The keyset commitment of the validator set that signs.
 	keyset: Option<Keyset>,
@@ -200,7 +201,7 @@ struct Snapshot {
 }
 
 impl State {
-	/// The state at start: the verifier key from the setup file, if it could be read.
+	/// The state at start, holding the verifier key from the setup file.
 	fn new(verifier_key: Option<Vec<u8>>) -> Self {
 		Self { verifier_key, ..Self::default() }
 	}

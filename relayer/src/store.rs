@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The relayer's local store: where to resume, and the set id and keyset hash it last sent to the
-//! sink. A small redb
-//! key-value file; every change is one transaction, so a crash leaves the old or the new values,
-//! never a mix.
+//! sink. A small redb key-value file; every change is one transaction, so a crash leaves the old
+//! or the new values, never a mix.
 
 use std::path::{Path, PathBuf};
 

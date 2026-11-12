@@ -17,7 +17,7 @@ use apk_relayer::{
 use clap::Parser;
 use tokio_util::sync::CancellationToken;
 
-/// Relay mode arguments
+/// Arguments of the relayer.
 #[derive(clap::Args, Debug)]
 struct RelayArgs {
 	/// The node's WebSocket RPC endpoint (an archive node, so old blocks can be queried).
@@ -30,7 +30,7 @@ struct RelayArgs {
 	/// (re)connect (0: none).
 	#[arg(long, env = "APK_MAX_BACKFILL", default_value_t = 1000)]
 	max_backfill: u32,
-	/// The setup file to use.
+	/// The setup file, made by `generate-setup`.
 	#[arg(long, env = "APK_SETUP_FILE", default_value = DEFAULT_SETUP_FILE)]
 	setup_file: PathBuf,
 }
@@ -40,7 +40,7 @@ struct GenerateArgs {
 	/// Seed of the setup.
 	#[arg(long, env = "APK_SEED", default_value_t = DEFAULT_SEED)]
 	seed: u64,
-	/// The largest validator set the setup is made for
+	/// The largest validator set the setup is made for (rounded up to what the domain holds).
 	#[arg(long, env = "APK_SETUP_MAX_KEYSET_SIZE", default_value_t = 128)]
 	max_keyset_size: usize,
 	/// Where to write the setup.
@@ -138,9 +138,9 @@ async fn run(args: RelayArgs) -> Result<(), Box<dyn std::error::Error>> {
 	tracing::warn!(
 		file = %args.setup_file.display(),
 		max_keyset_size = setup.max_keyset_size(),
-		"INSECURE PoC: the setup comes from a seed, so anyone who knows it can forge proofs, and \
-		 the verifier key and keysets are installed on the relayer's word (no governance or \
-		 APK-proof handover)"
+		"INSECURE PoC: the setup comes from a seed, so anyone who knows it can forge proofs; the \
+		 light client trusts the verifier key in the setup file, and keysets are installed on \
+		 the relayer's word (no governance or APK-proof handover)"
 	);
 	let store = Store::open(store::FILE)?;
 	tracing::info!(store = %store.path().display(), last_block = store.state().last_block, "store opened");

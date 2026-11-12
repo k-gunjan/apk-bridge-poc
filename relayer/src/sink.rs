@@ -3,10 +3,10 @@
 //! Where the relayer sends what it proves: the [`Sink`] trait, the JSON-RPC wire types it shares
 //! with the light client, and [`RpcSink`], the JSON-RPC client for it.
 //!
-//! The sink is shaped like an on-chain verifier: it is given the verifier key once
-//! ([`Sink::set_verifier_key`]), the keyset commitment of each validator set with its set id
-//! ([`Sink::set_keyset_commitment`]), and then one [`RelayPayload`] per justification
-//! ([`Sink::submit`]).
+//! The sink is shaped like an on-chain verifier: it holds a verifier key, is given the keyset
+//! commitment of each validator set with its set id ([`Sink::set_keyset_commitment`]), and then
+//! one [`RelayPayload`] per justification ([`Sink::submit`]). The light client reads the verifier
+//! key from the setup file at start; [`Sink::set_verifier_key`] can install one too.
 //!
 //! Every call answers with an [`Outcome`]:
 //! - the two set-up calls with [`Outcome::Success`] or [`Outcome::Rejected`];
@@ -30,8 +30,8 @@
 //!
 //! # Trusted set-up of the verifier (proof of concept only)
 //!
-//! Here the relayer sets the verifier key and every keyset commitment on its own word, and the
-//! sink trusts it. In production:
+//! Here the sink trusts the verifier key in the setup file, and the relayer sets every keyset
+//! commitment on its own word. In production:
 //! - the verifier key and the initial keyset commitment are set once by an on-chain referendum
 //!   (governance), not by a relayer;
 //! - every later keyset commitment is accepted only with an APK proof, like a BEEFY justification,
@@ -144,7 +144,7 @@ pub enum Error {
 pub trait Sink {
 	/// Installs the verifier key the proofs are checked with.
 	///
-	/// PoC: set on the relayer's word. In production it is set once by an on-chain referendum.
+	/// PoC: trusted as given. In production it is set once by an on-chain referendum.
 	fn set_verifier_key(
 		&mut self,
 		key: &[u8],

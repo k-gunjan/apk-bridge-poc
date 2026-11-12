@@ -1,7 +1,7 @@
 # Local BLS-BEEFY network
 
 Scripts that start a local `westend-local` network whose validators sign BEEFY commitments with
-paired `ecdsa_bls381` keys. They need bash, curl and python3 on Linux (on macOS, run them in a Linux container).
+paired `ecdsa_bls381` keys. They need bash, curl and python3 on Linux.
 
 ## 1. Build the node
 
@@ -23,7 +23,8 @@ Re-running it is quick: a checkout already at that commit is used as is, and car
 what changed. A checkout at another commit is switched only if it has no local changes; otherwise
 the script stops.
 
-`fast-runtime` gives 2-minute sessions on Westend (`EpochDuration = 2 * MINUTES`, 20 slots of 6 s), so `validator_set_id` changes every ~20 blocks. Without it a session is an hour.
+`fast-runtime` gives 2-minute sessions on Westend (`EpochDuration = 2 * MINUTES`, 20 slots of
+6 s), so `validator_set_id` changes every ~20 blocks. Without it a session is an hour.
 
 ## 2. Chain spec: `gen-chainspec`
 
