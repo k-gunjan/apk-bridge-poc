@@ -206,7 +206,7 @@ fn node_dropping_lookups(
 	node_builder(HashMap::new(), move |_| (keys.clone(), set_id), head).method_handler(
 		"state_call",
 		move |_| {
-			let drop = left.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+			let drop = left.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
 			let set = format!("0x{}", hex::encode(&set));
 			async move {
 				if drop.is_ok() {

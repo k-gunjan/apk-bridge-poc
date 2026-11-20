@@ -185,6 +185,7 @@ impl<S: Sink> Relay<S> {
 		};
 		let submitted = std::time::Instant::now();
 		let outcome = match self.sink.submit(&payload).await? {
+			// A proof submission returns Verified or Rejected, never Success.
 			Outcome::Success => {
 				return Err(Fatal::UnexpectedOutcome {
 					call: "a submission",

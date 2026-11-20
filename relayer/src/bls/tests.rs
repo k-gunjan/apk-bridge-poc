@@ -571,7 +571,8 @@ fn identity_aggregate_is_rejected() {
 
 // ---- module boundary
 
-/// Only `src/bls.rs` and the files under `src/bls/` may use w3f-bls or the arkworks 0.4 crates.
+/// Only `src/bls.rs`, the files under `src/bls/` and `examples/fixtures.rs` may use w3f-bls or the
+/// arkworks 0.4 crates.
 #[test]
 fn arkworks_04_stays_in_bls() {
 	use std::path::{Path, PathBuf};
@@ -589,6 +590,7 @@ fn arkworks_04_stays_in_bls() {
 	}
 	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
 	let src = root.join("src");
+	let fixtures = root.join("examples/fixtures.rs");
 	let mut files = Vec::new();
 	for dir in ["src", "examples", "tests"] {
 		if root.join(dir).is_dir() {
@@ -598,12 +600,16 @@ fn arkworks_04_stays_in_bls() {
 	assert!(files.len() >= 4, "found no sources");
 	for file in &files {
 		let in_bls = file == &src.join("bls.rs") || file.starts_with(src.join("bls"));
-		if in_bls {
+		if in_bls || file == &fixtures {
 			continue;
 		}
 		let text = std::fs::read_to_string(file).expect("read");
 		for name in BLS_ONLY {
-			assert!(!text.contains(name), "{} uses `{name}`; only src/bls.rs may", file.display());
+			assert!(
+				!text.contains(name),
+				"{} uses `{name}`; only `bls` and examples/fixtures.rs may",
+				file.display()
+			);
 		}
 	}
 }

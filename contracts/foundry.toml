@@ -1,0 +1,13 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.30"
+# EIP-2537 (BLS12-381 precompiles 0x0b-0x11) is active from Prague (Pectra). Without this the
+# precompile addresses are empty accounts and every call "succeeds" with no output.
+evm_version = "prague"
+# Gas figures are only meaningful with the optimizer on: this is how the contract gets deployed.
+optimizer = true
+optimizer_runs = 200
+# Rejected points make EIP-2537 burn all forwarded gas; keep those calls out of the report.
+gas_reports_ignore = ["Bls12381RevertHarness"]
