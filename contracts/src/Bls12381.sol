@@ -108,6 +108,38 @@ library Bls12381 {
         return pairingCheck(abi.encodePacked(sigG1, NEG_G2_GEN, hashToG1(dstPrime, messagePrefix, message), pkG2));
     }
 
+    /// An aggregate signature with the aggregate key in both groups:
+    /// e(asig + t·apkG1, −g2)·e(H(m) + t·g1, apkG2) == 1.
+    ///
+    /// Returns false if the equation fails. Reverts on a wrong length, an invalid point or an identity key.
+    function verifyAggregate(
+        bytes memory hDstPrime,
+        bytes memory messagePrefix,
+        bytes memory message,
+        bytes memory apkG1,
+        bytes memory apkG2,
+        bytes memory asigG1
+    ) internal view returns (bool) {
+        if (apkG1.length != G1_LEN) revert BadLength(G1_LEN, apkG1.length);
+        if (apkG2.length != G2_LEN) revert BadLength(G2_LEN, apkG2.length);
+        if (asigG1.length != G1_LEN) revert BadLength(G1_LEN, asigG1.length);
+        if (isZero(apkG1) || isZero(apkG2)) revert IdentityPublicKey();
+        bytes memory h = hashToG1(hDstPrime, messagePrefix, message);
+        uint256 t = aggregateChallenge(h, apkG2, apkG1, asigG1);
+        return
+            pairingCheck(
+                abi.encodePacked(g1Add(asigG1, g1Mul(apkG1, t)), NEG_G2_GEN, g1Add(h, g1Mul(G1_GEN, t)), apkG2)
+            );
+    }
+
+    function aggregateChallenge(bytes memory h, bytes memory apkG2, bytes memory apkG1, bytes memory asigG1)
+        internal
+        pure
+        returns (uint256)
+    {
+        return uint256(keccak256(abi.encodePacked(h, apkG2, apkG1, asigG1)));
+    }
+
     function mapFpToG1(bytes memory fp) internal view returns (bytes memory) {
         return call(MAP_FP_TO_G1, fp, G1_LEN);
     }
@@ -115,6 +147,11 @@ library Bls12381 {
     /// a + b.
     function g1Add(bytes memory a, bytes memory b) internal view returns (bytes memory) {
         return call(G1ADD, abi.encodePacked(a, b), G1_LEN);
+    }
+
+    /// s·p. G1MSM reverts if p is not in G1.
+    function g1Mul(bytes memory p, uint256 s) internal view returns (bytes memory) {
+        return call(G1MSM, abi.encodePacked(p, s), G1_LEN);
     }
 
     /// Π e(g1_i, g2_i) == 1 for input = (g1_0 ‖ g2_0) ‖ (g1_1 ‖ g2_1) ‖ ...

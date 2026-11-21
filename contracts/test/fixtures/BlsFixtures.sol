@@ -6,11 +6,9 @@ library BlsFixtures {
     bytes internal constant CIPHER_SUITE =
         hex"424c535f5349475f424c53313233383147315f584d443a5348412d3235365f535357555f524f5f4e554c5f";
 
-    bytes internal constant DST =
-        hex"01";
+    bytes internal constant DST = hex"01";
 
-    bytes internal constant DST_PRIME =
-        hex"0101";
+    bytes internal constant DST_PRIME = hex"0101";
 
     bytes internal constant SINGLE_EXPANDED =
         hex"ad96e42c2b37add1c16026fbc8cc687d5de39319632b7db381ff652d204183ffb3d2be561f614c1cd283ea058b1562748363c5f6995e8b1ebe898a8ea933af3b545e814dbc416cad0d25e447e73db2b825563f916d99dcaf1c1ee70c02d18ae5bcf4c31fb025ad7f75349f75a2af7f1475e5e809c1111f5330b023a332290166";
@@ -21,8 +19,7 @@ library BlsFixtures {
     bytes internal constant SINGLE_HASH_INPUT =
         hex"424c535f5349475f424c53313233383147315f584d443a5348412d3235365f535357555f524f5f4e554c5f01";
 
-    bytes internal constant SINGLE_MESSAGE =
-        hex"01";
+    bytes internal constant SINGLE_MESSAGE = hex"01";
 
     bytes internal constant SINGLE_PK_G2 =
         hex"000000000000000000000000000000001053f95a2ac2fba79bd68416462648e7770211c30c0061cc2f177183649660b75d79eb8e418b4cdbb7cb54623d6d91e1000000000000000000000000000000001573722b3ffc8cbae6add6653ac3f97e9149bedcbdb91ae71506114872943f0f0aef3363a299d279145043639245f5260000000000000000000000000000000014b212b8f7cc19f689dce73540f117092d6358c67b5aca7ddaa028f2d282f3b01a00dd7a6668070d7f261e9375de7f77000000000000000000000000000000000bcf442629909f840384c2fe1a887bb09ac6854d702f728f1dc32e6f51db167b42be760b399f44a19c958aedf4f199fa";
@@ -51,8 +48,10 @@ library BlsFixtures {
     bytes internal constant BEEFY_MESSAGE =
         hex"046d68802f724d5e885452ab870b0abbb57f88ebf068b8941e8efc60aca3921833a946c7790000000600000000000000";
 
-    bytes internal constant BEEFY_T_BE =
-        hex"230c341911ff840ebf62e41fa6c97ef7d85628bab1e0559acc411fe1890796ea";
+    bytes internal constant BEEFY_T = hex"93d116fe0909ebf9831ed45470310dc12ae71f5cd62a67144739813d1d9195d0";
+
+    bytes internal constant POINT_NOT_IN_G1 =
+        hex"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000a989badd40d6212b33cffc3f3763e9bc760f988c9926b26da9dd85e928483446346b8ed00e1de5d5ea93e354abe706c";
 
     bytes internal constant CUSTOM_DST =
         hex"515555582d5630312d435330322d776974682d657870616e6465722d5348413235362d313238";
@@ -63,8 +62,7 @@ library BlsFixtures {
     bytes internal constant CUSTOM_EXPANDED =
         hex"abba86a6129e366fc877aab32fc4ffc70120d8996c88aee2fe4b32d6c7b6437a647e6c3163d40b76a73cf6a5674ef1d890f95b664ee0afa5359a5c4e07985635bbecbac65d747d3d2da7ec2b8221b17b0ca9dc8a1ac1c07ea6a1e60583e2cb00058e77b7b72a298425cd1b941ad4ec65e8afc50303a22c0f99b0509b4c895f40";
 
-    bytes internal constant CUSTOM_HASH_INPUT =
-        hex"616263";
+    bytes internal constant CUSTOM_HASH_INPUT = hex"616263";
 
     bytes internal constant CUSTOM_U0 =
         hex"000000000000000000000000000000000cc90c571277f8f08a9100a16b7e41f9cc66e66399cccee4c961844e2702db67493740cf5135be15ff6464db11c670c0";
@@ -72,17 +70,14 @@ library BlsFixtures {
     bytes internal constant CUSTOM_U1 =
         hex"0000000000000000000000000000000003bb970213f1fa688aa4539d57fa570794d1940d8119ae760fb9179087170f1bd1e6677472ea10a5b8796e2a9c71154f";
 
-    bytes internal constant EMPTY_DST =
-        hex"";
+    bytes internal constant EMPTY_DST = hex"";
 
-    bytes internal constant EMPTY_DST_PRIME =
-        hex"00";
+    bytes internal constant EMPTY_DST_PRIME = hex"00";
 
     bytes internal constant EMPTY_EXPANDED =
         hex"fa1491718fa87b34a1d1a7a029976310fd15bfc3dc935e09ff13f35a6af2dd72d45fdf5b40935e0f146b2d14649269903100931066601edafee75a644f53ab1c578d6249c2a527edba42e02abb0ff7c7ee36a5f718801ff9bd17a11d34ffe94e85c15837d6cbc8c62b9b8bd18064e37e687699f2acef48a301235e65fbc89a30";
 
-    bytes internal constant EMPTY_HASH_INPUT =
-        hex"616263";
+    bytes internal constant EMPTY_HASH_INPUT = hex"616263";
 
     bytes internal constant EMPTY_U0 =
         hex"00000000000000000000000000000000088fb88159c4870f543baa1cb4c7f680b404480c491073748163598c62da6d3800626632cfbecc578b3b7fd45ef8d167";
@@ -99,8 +94,7 @@ library BlsFixtures {
     bytes internal constant MAX_EXPANDED =
         hex"5cdbbf330ec0d78d9fd6013691aa0212753a49e890eb2c597f0a5886065c45bc5c7b3d2b7bf27dfce5fdb5a0afc320533534548dc1cd00b081792bc8a9a8a67c2ace161344bd27a10161ddb06a1851956d3f01312cd0a933307cb3b307a1a99cf876c05d1e2efe4cd6aefc97f751996a01f6a9dbf93454fcc6cf06c1cf564011";
 
-    bytes internal constant MAX_HASH_INPUT =
-        hex"616263";
+    bytes internal constant MAX_HASH_INPUT = hex"616263";
 
     bytes internal constant MAX_U0 =
         hex"0000000000000000000000000000000006a4f9afa5dfc73387bfa6cc04c3faa42580b3f1b62149a206bfa94af5d92d60de95c60214b0e37176378aad4e2d490d";

@@ -3,6 +3,7 @@ pragma solidity ^0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {Bls12381} from "../src/Bls12381.sol";
+import {BlsAggregate} from "../src/BlsAggregateVerify.sol";
 import {BlsFixtures as F} from "./fixtures/BlsFixtures.sol";
 
 /// Exposes the library's internal functions, so each call has its own line in `--gas-report` and
@@ -14,6 +15,25 @@ contract Bls12381Harness {
 
     function hashToField(bytes memory dstPrime, bytes memory m) external view returns (bytes memory, bytes memory) {
         return Bls12381.hashToField(dstPrime, m);
+    }
+
+    function aggregateChallenge(bytes memory h, bytes memory apkG2, bytes memory apkG1, bytes memory asigG1)
+        external
+        pure
+        returns (uint256)
+    {
+        return Bls12381.aggregateChallenge(h, apkG2, apkG1, asigG1);
+    }
+
+    function verifyAggregate(
+        bytes memory hDstPrime,
+        bytes memory prefix,
+        bytes memory m,
+        bytes memory apkG1,
+        bytes memory apkG2,
+        bytes memory asigG1
+    ) external view returns (bool) {
+        return Bls12381.verifyAggregate(hDstPrime, prefix, m, apkG1, apkG2, asigG1);
     }
 
     function hashToG1(bytes memory dstPrime, bytes memory prefix, bytes memory m) external view returns (bytes memory) {
@@ -198,5 +218,84 @@ contract Bls12381BeefyNodeTest is Test {
         bytes memory message = F.BEEFY_MESSAGE;
         message[36] ^= 0x01;
         assertFalse(bls.verifySingle(F.DST_PRIME, F.CIPHER_SUITE, message, F.BEEFY_APK_G2, F.BEEFY_ASIG_G1));
+    }
+}
+
+/// The aggregate check e(asig + t·apk_G1, g2) == e(H(m) + t·g1, apk_G2) on the same real signatures,
+/// with t = keccak256(H(m) ‖ apk_G2 ‖ apk_G1 ‖ asig).
+contract Bls12381AggregateTest is Test {
+    uint256 constant REJECTED_CALL_GAS = 500_000;
+
+    Bls12381Harness immutable bls = new Bls12381Harness();
+    Bls12381RevertHarness immutable reverting = new Bls12381RevertHarness();
+    BlsAggregate immutable verifier = new BlsAggregate();
+
+    // ---------------------------------------------------------------- t
+
+    /// Matches the t computed in Rust from the same points.
+    function test_aggregateChallenge() public view {
+        assertEq(
+            bls.aggregateChallenge(F.BEEFY_H, F.BEEFY_APK_G2, F.BEEFY_APK_G1, F.BEEFY_ASIG_G1),
+            uint256(bytes32(F.BEEFY_T))
+        );
+    }
+
+    // ---------------------------------------------------------------- verifyAggregate
+
+    function test_verifyAggregate_realAggregate() public view {
+        assertTrue(verifier.verifyAggregate(F.BEEFY_MESSAGE, F.BEEFY_APK_G1, F.BEEFY_APK_G2, F.BEEFY_ASIG_G1));
+    }
+
+    function test_verifyAggregate_tamperedCommitment() public view {
+        bytes memory message = F.BEEFY_MESSAGE;
+        message[36] ^= 0x01;
+        assertFalse(verifier.verifyAggregate(message, F.BEEFY_APK_G1, F.BEEFY_APK_G2, F.BEEFY_ASIG_G1));
+    }
+
+    /// apk_G1 is a valid G1 point but not the G1 copy of apk_G2: rejected even though the signature
+    /// alone verifies under apk_G2.
+    function test_verifyAggregate_apkG1NotMatchingApkG2() public view {
+        assertFalse(verifier.verifyAggregate(F.BEEFY_MESSAGE, Bls12381.G1_GEN, F.BEEFY_APK_G2, F.BEEFY_ASIG_G1));
+    }
+
+    function test_verifyAggregate_wrongSignature() public view {
+        assertFalse(verifier.verifyAggregate(F.BEEFY_MESSAGE, F.BEEFY_APK_G1, F.BEEFY_APK_G2, Bls12381.G1_GEN));
+    }
+
+    function test_verifyAggregate_wrongApkG2() public view {
+        assertFalse(verifier.verifyAggregate(F.BEEFY_MESSAGE, F.BEEFY_APK_G1, Bls12381.G2_GEN, F.BEEFY_ASIG_G1));
+    }
+
+    function test_verifyAggregate_revertsOnIdentityApkG1() public {
+        vm.expectRevert(Bls12381.IdentityPublicKey.selector);
+        verifyReverting(new bytes(128), F.BEEFY_APK_G2, F.BEEFY_ASIG_G1);
+    }
+
+    function test_verifyAggregate_revertsOnIdentityApkG2() public {
+        vm.expectRevert(Bls12381.IdentityPublicKey.selector);
+        verifyReverting(F.BEEFY_APK_G1, new bytes(256), F.BEEFY_ASIG_G1);
+    }
+
+    function test_verifyAggregate_revertsOnBadLength() public {
+        vm.expectRevert(abi.encodeWithSelector(Bls12381.BadLength.selector, 128, 127));
+        verifyReverting(F.BEEFY_APK_G1, F.BEEFY_APK_G2, new bytes(127));
+    }
+
+    /// On the curve but outside G1: G1MSM rejects it.
+    function test_verifyAggregate_revertsOnApkG1NotInG1() public {
+        vm.expectRevert(abi.encodeWithSelector(Bls12381.PrecompileFailed.selector, Bls12381.G1MSM));
+        verifyReverting(F.POINT_NOT_IN_G1, F.BEEFY_APK_G2, F.BEEFY_ASIG_G1);
+    }
+
+    /// On the curve but outside G1: G1ADD accepts it, then PAIRING_CHECK rejects asig + t·apk_G1.
+    function test_verifyAggregate_revertsOnSignatureNotInG1() public {
+        vm.expectRevert(abi.encodeWithSelector(Bls12381.PrecompileFailed.selector, Bls12381.PAIRING_CHECK));
+        verifyReverting(F.BEEFY_APK_G1, F.BEEFY_APK_G2, F.POINT_NOT_IN_G1);
+    }
+
+    function verifyReverting(bytes memory apkG1, bytes memory apkG2, bytes memory asigG1) internal view {
+        reverting.verifyAggregate{gas: REJECTED_CALL_GAS}(
+            F.DST_PRIME, F.CIPHER_SUITE, F.BEEFY_MESSAGE, apkG1, apkG2, asigG1
+        );
     }
 }
