@@ -11,3 +11,6 @@ optimizer = true
 optimizer_runs = 200
 # Rejected points make EIP-2537 burn all forwarded gas; keep those calls out of the report.
 gas_reports_ignore = ["Bls12381RevertHarness"]
+# High limits for BW6-767 arithmetics
+gas_limit = "18446744073709551615"
+memory_limit = 4294967296
