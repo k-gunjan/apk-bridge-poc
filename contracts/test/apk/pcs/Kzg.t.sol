@@ -30,7 +30,7 @@ contract KzgTest is Test {
     /// pi_w, pi_r (2 x 192).
     function _claims() internal view returns (Pt[5] memory cs, Fr[5] memory ys, Opening memory o0, Opening memory o1) {
         bytes memory p = ApkFixtures.proof();
-        bytes memory ks = ApkFixtures.keyset();
+        bytes memory ks = ApkFixtures.keysetCommitment();
         ApkExpect memory e = ApkFixtures.expect();
         cs = [_pt(ks, 0), _pt(ks, 192), _pt(p, 0), _pt(p, 192), _pt(p, 384)];
         ys = [_fr(p, 576), _fr(p, 624), _fr(p, 672), _fr(p, 720), _fr(p, 768)];
@@ -87,7 +87,7 @@ contract KzgTest is Test {
 
     function test_verify() public view {
         ApkExpect memory e = ApkFixtures.expect();
-        bytes memory ks = ApkFixtures.keyset();
+        bytes memory ks = ApkFixtures.keysetCommitment();
         Pt[2] memory keyset = [_pt(ks, 0), _pt(ks, 192)];
         bytes memory proof = ApkFixtures.proof();
         assertTrue(Kzg.verify(ApkFixtures.vk(), proof, keyset, e.rComm, e.zeta, e.zetaOmega, _prefix()));

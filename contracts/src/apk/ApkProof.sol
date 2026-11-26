@@ -57,6 +57,24 @@ library ApkProofLib {
         k.keysetSize = uint64(bytes8(_slice(b, 392, 8)));
     }
 
+    /// @dev `decodeKeysetCommitment` that reports a malformed commitment instead of reverting.
+    function tryDecodeKeysetCommitment(bytes memory b) internal view returns (bool ok, KeysetCommitment memory k) {
+        if (b.length != KEYSET_COMM_LENGTH) return (false, k);
+        bool ok0;
+        bool ok1;
+        (ok0, k.pks0) = G1.tryFromBe192(_slice(b, 0, 192));
+        (ok1, k.pks1) = G1.tryFromBe192(_slice(b, 192, 192));
+        k.domainSize = uint64(bytes8(_slice(b, 384, 8)));
+        k.keysetSize = uint64(bytes8(_slice(b, 392, 8)));
+        ok = ok0 && ok1;
+    }
+
+    /// @dev The `keysetSize` field of a keyset commitment of the right length.
+    function keysetSize(bytes memory b) internal pure returns (uint64) {
+        require(b.length == KEYSET_COMM_LENGTH, "ApkProof: keyset length");
+        return uint64(bytes8(_slice(b, 392, 8)));
+    }
+
     function _slice(bytes memory b, uint256 from, uint256 len) private pure returns (bytes memory out) {
         out = new bytes(len);
         for (uint256 i = 0; i < len; i++) {

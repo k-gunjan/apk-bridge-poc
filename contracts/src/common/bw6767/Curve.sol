@@ -147,6 +147,23 @@ library Curve {
         require(isOnCurve(p, b), "Curve: not on curve");
     }
 
+    /// @dev `fromBe192` that reports a wrong length, an unreduced coordinate or a point off the curve instead
+    /// of reverting.
+    function tryFromBe192(bytes memory data, Fq memory b) internal view returns (bool ok, Pt memory p) {
+        if (data.length != 192) return (false, p);
+        bytes memory xb = new bytes(96);
+        bytes memory yb = new bytes(96);
+        for (uint256 i = 0; i < 96; i++) {
+            xb[i] = data[i];
+            yb[i] = data[96 + i];
+        }
+        bool okX;
+        bool okY;
+        (okX, p.x) = Fq767.tryFromBe96(xb);
+        (okY, p.y) = Fq767.tryFromBe96(yb);
+        ok = okX && okY && isOnCurve(p, b);
+    }
+
     function toBe192(Pt memory p) internal pure returns (bytes memory) {
         return abi.encodePacked(p.x.a, p.x.b, p.x.c, p.y.a, p.y.b, p.y.c);
     }
@@ -193,6 +210,10 @@ library G1 {
 
     function fromBe192(bytes memory data) internal view returns (Pt memory) {
         return Curve.fromBe192(data, b());
+    }
+
+    function tryFromBe192(bytes memory data) internal view returns (bool, Pt memory) {
+        return Curve.tryFromBe192(data, b());
     }
 }
 

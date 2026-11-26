@@ -9,10 +9,11 @@ import "./piop/AffineAddition.sol";
 import "./pcs/Kzg.sol";
 import "./ApkProof.sol";
 
-/// @dev Everything fixed by a keyset commitment: checked and derived once, reused for every proof.
+/// @dev The verifier key and a keyset commitment with what is derived from them: domain constants and the
+/// transcript prefix.
 struct Installed {
     VerifierKey vk;
-    KeysetCommitment keyset;
+    KeysetCommitment keysetCommitment;
     Domain domain;
     Transcript prefix;
 }
@@ -26,38 +27,45 @@ struct Challenges {
     uint128 c;
 }
 
-/// @title ApkVerifier
+/// @title Apk
 /// @dev apk-proofs `Verifier::try_new` and `verify_simple`, for APK-381 (BLS12-381 keys, BW6-767).
-library ApkVerifier {
+library Apk {
     /// @dev `Bls12_381Config::NAME`, the transcript's root label.
     bytes internal constant NAME = "apk-bls12-381-bw6-767";
 
-    /// @dev Checks a keyset commitment and binds it, with the protocol parameters, into the transcript.
-    /// Reverts on a malformed or unusable commitment.
-    function install(bytes memory vkBytes, bytes memory keysetCommBytes) internal view returns (Installed memory s) {
+    /// @dev True if `keysetCommitmentBytes` is a well-formed keyset commitment: both points on the curve and in G1,
+    /// 0 < keysetSize < domainSize, and a supported domain size.
+    function checkKeysetCommitment(bytes memory keysetCommitmentBytes) internal view returns (bool) {
+        (bool ok, KeysetCommitment memory c) = ApkProofLib.tryDecodeKeysetCommitment(keysetCommitmentBytes);
+        if (!ok) return false;
+        if (c.keysetSize == 0 || c.keysetSize >= c.domainSize) return false;
+        if (!DomainLib.isSupportedSize(c.domainSize)) return false;
+        return Subgroup.isInG1(c.pks0) && Subgroup.isInG1(c.pks1);
+    }
+
+    /// @dev Decodes the verifier key and a keyset commitment that passed `checkKeysetCommitment`, derives the domain
+    /// constants and binds both into the transcript. Reverts on a malformed input.
+    function prepare(bytes memory vkBytes, bytes memory keysetCommitmentBytes)
+        internal
+        view
+        returns (Installed memory s)
+    {
         s.vk = Kzg.decodeVk(vkBytes);
-        s.keyset = ApkProofLib.decodeKeysetCommitment(keysetCommBytes);
-        uint256 n = s.keyset.domainSize;
-        uint256 k = s.keyset.keysetSize;
-        require(k != 0 && k < n, "ApkVerifier: keyset size");
-        require(DomainLib.isSupportedSize(n), "ApkVerifier: domain size");
-        require(
-            Subgroup.isInG1(s.keyset.pks0) && Subgroup.isInG1(s.keyset.pks1), "ApkVerifier: keyset commitment not in G1"
-        );
-        s.domain = DomainLib.make(n);
+        s.keysetCommitment = ApkProofLib.decodeKeysetCommitment(keysetCommitmentBytes);
+        s.domain = DomainLib.make(s.keysetCommitment.domainSize);
 
         Transcript memory t = TranscriptLib.newLabeled(NAME);
-        TranscriptLib.appendLabeled(t, "domain_size", ArkSerialize.u64le(s.keyset.domainSize));
+        TranscriptLib.appendLabeled(t, "domain_size", ArkSerialize.u64le(s.keysetCommitment.domainSize));
         TranscriptLib.appendLabeled(t, "domain_generator", ArkSerialize.fr(s.domain.omega));
         TranscriptLib.appendLabeled(t, "vk", abi.encodePacked(ArkSerialize.bw6Affine(s.vk.g1), ArkSerialize.bw6Affine(s.vk.g2), ArkSerialize.bw6Affine(s.vk.tauG2)));
         TranscriptLib.appendLabeled(
             t,
             "keyset_commitment",
             abi.encodePacked(
-                ArkSerialize.bw6Affine(s.keyset.pks0),
-                ArkSerialize.bw6Affine(s.keyset.pks1),
-                ArkSerialize.u64le(s.keyset.domainSize),
-                ArkSerialize.u64le(s.keyset.keysetSize)
+                ArkSerialize.bw6Affine(s.keysetCommitment.pks0),
+                ArkSerialize.bw6Affine(s.keysetCommitment.pks1),
+                ArkSerialize.u64le(s.keysetCommitment.domainSize),
+                ArkSerialize.u64le(s.keysetCommitment.keysetSize)
             )
         );
         s.prefix = t;
@@ -69,8 +77,8 @@ library ApkVerifier {
         view
         returns (bool)
     {
-        uint256 k = s.keyset.keysetSize;
-        require(_validMask(mask, k), "ApkVerifier: bitmask");
+        uint256 k = s.keysetCommitment.keysetSize;
+        require(_validMask(mask, k), "Apk: bitmask");
         (Fr memory ax, Fr memory ay) = _decodeApk(apk);
         SimpleProof memory p = ApkProofLib.decodeProof(proofBytes);
         if (!_proofInG1(p)) return false;
@@ -94,7 +102,7 @@ library ApkVerifier {
     {
         Transcript memory t = TranscriptLib.copy(s.prefix);
         TranscriptLib.appendLabeled(
-            t, "public_input", abi.encodePacked(ArkSerialize.bls12381G1Affine(ax, ay), ArkSerialize.bitmask(mask, s.keyset.keysetSize))
+            t, "public_input", abi.encodePacked(ArkSerialize.bls12381G1Affine(ax, ay), ArkSerialize.bitmask(mask, s.keysetCommitment.keysetSize))
         );
         TranscriptLib.appendLabeled(t, "register_commitments", abi.encodePacked(ArkSerialize.bw6Affine(p.ps0), ArkSerialize.bw6Affine(p.ps1)));
         ch.r = _draw(t, "bitmask_aggregation");
@@ -127,7 +135,7 @@ library ApkVerifier {
         (Fr memory s0, Fr memory s1) = AffineAddition.linearization(e, b, ch.phi, l.zetaMinusOmegaInv);
         Pt memory rComm = Curve.add(Curve.mulFr(p.ps0, s0), Curve.mulFr(p.ps1, s1));
         (Pt memory wComm, Fr memory wAtZeta) = Kzg.aggregateClaims(
-            [s.keyset.pks0, s.keyset.pks1, p.ps0, p.ps1, p.q], [p.keyX, p.keyY, p.psX, p.psY, p.qZeta], ch.nus
+            [s.keysetCommitment.pks0, s.keysetCommitment.pks1, p.ps0, p.ps1, p.q], [p.keyX, p.keyY, p.psX, p.psY, p.qZeta], ch.nus
         );
         return Kzg.verifyBatch(
             s.vk,
@@ -155,7 +163,7 @@ library ApkVerifier {
     }
 
     function _decodeApk(bytes memory apk) private view returns (Fr memory x, Fr memory y) {
-        require(apk.length == 128, "ApkVerifier: apk length");
+        require(apk.length == 128, "Apk: apk length");
         bytes memory xb = new bytes(64);
         bytes memory yb = new bytes(64);
         for (uint256 i = 0; i < 64; i++) {
@@ -164,8 +172,8 @@ library ApkVerifier {
         }
         x = Fr381.fromEip2537(xb);
         y = Fr381.fromEip2537(yb);
-        require(!(Fr381.isZero(x) && Fr381.isZero(y)), "ApkVerifier: apk is the identity");
+        require(!(Fr381.isZero(x) && Fr381.isZero(y)), "Apk: apk is the identity");
         Fr memory rhs = Fr381.add(Fr381.mul(Fr381.square(x), x), Fr381.fromUint(4));
-        require(Fr381.eq(Fr381.square(y), rhs), "ApkVerifier: apk not on curve");
+        require(Fr381.eq(Fr381.square(y), rhs), "Apk: apk not on curve");
     }
 }

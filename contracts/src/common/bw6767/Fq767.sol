@@ -119,6 +119,13 @@ library Fq767 {
         require(isReduced(z), "Fq767: not reduced");
     }
 
+    /// @dev `fromBe96` that reports a wrong length or an unreduced value instead of reverting.
+    function tryFromBe96(bytes memory b) internal pure returns (bool ok, Fq memory z) {
+        if (b.length != 96) return (false, z);
+        z = _fromWords(b);
+        ok = isReduced(z);
+    }
+
     function toBe96(Fq memory x) internal pure returns (bytes memory) {
         return abi.encodePacked(x.a, x.b, x.c);
     }

@@ -112,7 +112,7 @@ library Bls12381 {
     /// e(asig + t·apkG1, −g2)·e(H(m) + t·g1, apkG2) == 1.
     ///
     /// Returns false if the equation fails. Reverts on a wrong length, an invalid point or an identity key.
-    function verifyAggregate(
+    function verifyAggSig(
         bytes memory hDstPrime,
         bytes memory messagePrefix,
         bytes memory message,
