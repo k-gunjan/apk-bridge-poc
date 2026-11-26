@@ -42,6 +42,10 @@ library Fr381 {
         return x.hi < y.hi || (x.hi == y.hi && x.lo < y.lo);
     }
 
+    function eq(Fr memory x, Fr memory y) internal pure returns (bool) {
+        return x.hi == y.hi && x.lo == y.lo;
+    }
+
     function isReduced(Fr memory x) internal pure returns (bool) {
         return x.hi < R_HI || (x.hi == R_HI && x.lo < R_LO);
     }
