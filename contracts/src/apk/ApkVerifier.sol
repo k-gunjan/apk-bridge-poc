@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity ^0.8.30;
+
+import "../common/transcript/Transcript.sol";
+import "../common/bw6767/Ser.sol";
+import "../common/bw6767/Subgroup.sol";
+import "../common/poly/Domain.sol";
+import "./piop/AffineAddition.sol";
+import "./pcs/Kzg.sol";
+import "./ApkProof.sol";
+
+/// @dev Everything fixed by a keyset commitment: checked and derived once, reused for every proof.
+struct Installed {
+    VerifierKey vk;
+    KeysetCommitment keyset;
+    Domain domain;
+    Transcript prefix;
+}
+
+/// @dev The verifier challenges.
+struct Challenges {
+    Fr r;
+    Fr phi;
+    Fr zeta;
+    Fr[5] nus;
+    uint128 c;
+}
+
+/// @title ApkVerifier
+/// @dev apk-proofs `Verifier::try_new` and `verify_simple`, for APK-381 (BLS12-381 keys, BW6-767).
+library ApkVerifier {
+    /// @dev `Bls12_381Config::NAME`, the transcript's root label.
+    bytes internal constant NAME = "apk-bls12-381-bw6-767";
+
+    /// @dev Checks a keyset commitment and binds it, with the protocol parameters, into the transcript.
+    /// Reverts on a malformed or unusable commitment.
+    function install(bytes memory vkBytes, bytes memory keysetCommBytes) internal view returns (Installed memory s) {
+        s.vk = Kzg.decodeVk(vkBytes);
+        s.keyset = ApkProofLib.decodeKeysetCommitment(keysetCommBytes);
+        uint256 n = s.keyset.domainSize;
+        uint256 k = s.keyset.keysetSize;
+        require(k != 0 && k < n, "ApkVerifier: keyset size");
+        require(DomainLib.isSupportedSize(n), "ApkVerifier: domain size");
+        require(
+            Subgroup.isInG1(s.keyset.pks0) && Subgroup.isInG1(s.keyset.pks1), "ApkVerifier: keyset commitment not in G1"
+        );
+        s.domain = DomainLib.make(n);
+
+        Transcript memory t = TranscriptLib.newLabeled(NAME);
+        TranscriptLib.appendLabeled(t, "domain_size", ArkSerialize.u64le(s.keyset.domainSize));
+        TranscriptLib.appendLabeled(t, "domain_generator", ArkSerialize.fr(s.domain.omega));
+        TranscriptLib.appendLabeled(t, "vk", abi.encodePacked(ArkSerialize.bw6Affine(s.vk.g1), ArkSerialize.bw6Affine(s.vk.g2), ArkSerialize.bw6Affine(s.vk.tauG2)));
+        TranscriptLib.appendLabeled(
+            t,
+            "keyset_commitment",
+            abi.encodePacked(
+                ArkSerialize.bw6Affine(s.keyset.pks0),
+                ArkSerialize.bw6Affine(s.keyset.pks1),
+                ArkSerialize.u64le(s.keyset.domainSize),
+                ArkSerialize.u64le(s.keyset.keysetSize)
+            )
+        );
+        s.prefix = t;
+    }
+
+    /// @dev `verify_simple`.
+    function verifySimple(Installed memory s, bytes memory apk, bytes memory mask, bytes memory proofBytes)
+        internal
+        view
+        returns (bool)
+    {
+        uint256 k = s.keyset.keysetSize;
+        require(_validMask(mask, k), "ApkVerifier: bitmask");
+        (Fr memory ax, Fr memory ay) = _decodeApk(apk);
+        SimpleProof memory p = ApkProofLib.decodeProof(proofBytes);
+        if (!_proofInG1(p)) return false;
+
+        Challenges memory ch = challenges(s, ax, ay, mask, p);
+        (Lagrange memory l, Fr memory b) = DomainLib.evaluate(s.domain, ch.zeta, mask, k);
+        AffineEvals memory e = AffineEvals(p.keyX, p.keyY, p.psX, p.psY);
+
+        bool openings = _openings(s, p, ch, e, l, b);
+
+        (Fr memory hx, Fr memory hy) = AffineAddition.apkPlusSeed(ax, ay);
+        Fr memory w = AffineAddition.aggregate(AffineAddition.constraints(e, b, l, hx, hy), ch.phi);
+        return openings && Fr381.eq(Fr381.add(p.rZetaOmega, w), Fr381.mul(p.qZeta, l.vanishing));
+    }
+
+    /// @dev The transcript flow of `Verifier::restore_challenges`.
+    function challenges(Installed memory s, Fr memory ax, Fr memory ay, bytes memory mask, SimpleProof memory p)
+        internal
+        pure
+        returns (Challenges memory ch)
+    {
+        Transcript memory t = TranscriptLib.copy(s.prefix);
+        TranscriptLib.appendLabeled(
+            t, "public_input", abi.encodePacked(ArkSerialize.bls12381G1Affine(ax, ay), ArkSerialize.bitmask(mask, s.keyset.keysetSize))
+        );
+        TranscriptLib.appendLabeled(t, "register_commitments", abi.encodePacked(ArkSerialize.bw6Affine(p.ps0), ArkSerialize.bw6Affine(p.ps1)));
+        ch.r = _draw(t, "bitmask_aggregation");
+        TranscriptLib.appendLabeled(t, "2nd_round_register_commitments", "");
+        ch.phi = _draw(t, "constraints_aggregation");
+        TranscriptLib.appendLabeled(t, "quotient", ArkSerialize.bw6Affine(p.q));
+        ch.zeta = _draw(t, "evaluation_point");
+        TranscriptLib.appendLabeled(
+            t, "register_evaluations", abi.encodePacked(ArkSerialize.fr(p.keyX), ArkSerialize.fr(p.keyY), ArkSerialize.fr(p.psX), ArkSerialize.fr(p.psY))
+        );
+        TranscriptLib.appendLabeled(t, "quotient_evaluation", ArkSerialize.fr(p.qZeta));
+        TranscriptLib.appendLabeled(t, "shifted_linearization_evaluation", ArkSerialize.fr(p.rZetaOmega));
+        for (uint256 i = 0; i < 5; i++) {
+            ch.nus[i] = _draw(t, "opening_aggregation");
+        }
+        TranscriptLib.appendLabeled(t, "opening_proof_at_zeta", ArkSerialize.bw6Affine(p.wProof));
+        TranscriptLib.appendLabeled(t, "opening_proof_at_zeta_omega", ArkSerialize.bw6Affine(p.rProof));
+        ch.c = TranscriptLib.readRngU128(TranscriptLib.challenge(t, "fiat_shamir_rng"));
+    }
+
+    /// @dev Linearisation commitment, claim aggregation at zeta, and the batched KZG check.
+    function _openings(
+        Installed memory s,
+        SimpleProof memory p,
+        Challenges memory ch,
+        AffineEvals memory e,
+        Lagrange memory l,
+        Fr memory b
+    ) private view returns (bool) {
+        (Fr memory s0, Fr memory s1) = AffineAddition.linearization(e, b, ch.phi, l.zetaMinusOmegaInv);
+        Pt memory rComm = Curve.add(Curve.mulFr(p.ps0, s0), Curve.mulFr(p.ps1, s1));
+        (Pt memory wComm, Fr memory wAtZeta) = Kzg.aggregateClaims(
+            [s.keyset.pks0, s.keyset.pks1, p.ps0, p.ps1, p.q], [p.keyX, p.keyY, p.psX, p.psY, p.qZeta], ch.nus
+        );
+        return Kzg.verifyBatch(
+            s.vk,
+            Opening(wComm, ch.zeta, wAtZeta, p.wProof),
+            Opening(rComm, l.zetaOmega, p.rZetaOmega, p.rProof),
+            Fr381.fromUint(ch.c)
+        );
+    }
+
+    /// @dev The subgroup check: apk-proofs `proof_points_in_g1`.
+    function _proofInG1(SimpleProof memory p) private view returns (bool) {
+        return Subgroup.isInG1(p.ps0) && Subgroup.isInG1(p.ps1) && Subgroup.isInG1(p.q) && Subgroup.isInG1(p.wProof)
+            && Subgroup.isInG1(p.rProof);
+    }
+
+    function _draw(Transcript memory t, bytes memory label) private pure returns (Fr memory) {
+        return Fr381.fromUint(TranscriptLib.readU128(TranscriptLib.challenge(t, label)));
+    }
+
+    /// @dev Exactly ceil(k / 8) bytes with zero padding bits.
+    function _validMask(bytes memory m, uint256 k) private pure returns (bool) {
+        if (m.length != (k + 7) / 8) return false;
+        if (k % 8 == 0) return true;
+        return uint8(m[m.length - 1]) >> (k % 8) == 0;
+    }
+
+    function _decodeApk(bytes memory apk) private view returns (Fr memory x, Fr memory y) {
+        require(apk.length == 128, "ApkVerifier: apk length");
+        bytes memory xb = new bytes(64);
+        bytes memory yb = new bytes(64);
+        for (uint256 i = 0; i < 64; i++) {
+            xb[i] = apk[i];
+            yb[i] = apk[64 + i];
+        }
+        x = Fr381.fromEip2537(xb);
+        y = Fr381.fromEip2537(yb);
+        require(!(Fr381.isZero(x) && Fr381.isZero(y)), "ApkVerifier: apk is the identity");
+        Fr memory rhs = Fr381.add(Fr381.mul(Fr381.square(x), x), Fr381.fromUint(4));
+        require(Fr381.eq(Fr381.square(y), rhs), "ApkVerifier: apk not on curve");
+    }
+}
