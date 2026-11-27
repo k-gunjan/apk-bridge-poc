@@ -3,23 +3,31 @@ pragma solidity ^0.8.30;
 
 import "forge-std/Test.sol";
 import {ApkVerifier} from "../src/ApkVerifier.sol";
+import {BlsAggSigVerifier} from "../src/BlsAggSigVerifier.sol";
 import {Bls12381} from "../src/Bls12381.sol";
 import {ApkFixtures} from "./fixtures/ApkFixtures.sol";
 
 contract ApkVerifierTest is Test {
+    BlsAggSigVerifier sigVerifier;
     ApkVerifier verifier;
 
     function setUp() public {
-        verifier = new ApkVerifier(ApkFixtures.vk());
+        sigVerifier = new BlsAggSigVerifier();
+        verifier = new ApkVerifier(ApkFixtures.vk(), sigVerifier);
     }
 
     function test_constructorRejectsBadKey() public {
         vm.expectRevert("Kzg: vk length");
-        new ApkVerifier(new bytes(575));
+        new ApkVerifier(new bytes(575), sigVerifier);
         bytes memory vk = ApkFixtures.vk();
         vk[191] = bytes1(uint8(vk[191]) ^ 0x01);
         vm.expectRevert("Curve: not on curve");
-        new ApkVerifier(vk);
+        new ApkVerifier(vk, sigVerifier);
+    }
+
+    function test_constructorRejectsSigVerifierWithoutCode() public {
+        vm.expectRevert("ApkVerifier: no sig verifier");
+        new ApkVerifier(ApkFixtures.vk(), BlsAggSigVerifier(makeAddr("eoa")));
     }
 
     function test_checkKeysetCommitment() public view {

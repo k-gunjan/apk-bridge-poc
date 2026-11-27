@@ -4,6 +4,7 @@ pragma solidity ^0.8.30;
 import "forge-std/Test.sol";
 import {BeefyClient} from "../src/BeefyClient.sol";
 import {ApkVerifier} from "../src/ApkVerifier.sol";
+import {BlsAggSigVerifier} from "../src/BlsAggSigVerifier.sol";
 import {IApkVerifier} from "../src/IApkVerifier.sol";
 import {Bls12381} from "../src/Bls12381.sol";
 import {ApkFixtures} from "./fixtures/ApkFixtures.sol";
@@ -366,7 +367,7 @@ contract BeefyClientApkTest is BeefyClientBase {
     ApkVerifier verifier;
 
     function setUp() public {
-        verifier = new ApkVerifier(ApkFixtures.vk());
+        verifier = new ApkVerifier(ApkFixtures.vk(), new BlsAggSigVerifier());
         client = new BeefyClient(owner);
         vm.startPrank(owner);
         client.setApkVerifier(verifier);

@@ -8,7 +8,7 @@ import "./Curve.sol";
 /// group order.
 library Subgroup {
     /// @dev The identity is in the subgroup, like in apk-proofs; callers that need a non-identity check it themselves.
-    function isInG1(Pt memory p) internal view returns (bool) {
+    function isInG1(Pt memory p) public view returns (bool) {
         // if (!G1.isOnCurve(p)) return false; // redundant at the call sites 
         return Curve.isInfinity(Curve.mul(p, Fr381.R_HI, Fr381.R_LO));
     }

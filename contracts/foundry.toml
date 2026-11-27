@@ -14,3 +14,8 @@ gas_reports_ignore = ["Bls12381RevertHarness"]
 # High limits for BW6-767 arithmetics
 gas_limit = "18446744073709551615"
 memory_limit = 4294967296
+
+[rpc_endpoints]
+passethub = "https://eth-rpc-testnet.polkadot.io/"
+sepolia = "${SEPOLIA_RPC_URL}"
+local = "http://127.0.0.1:8545"

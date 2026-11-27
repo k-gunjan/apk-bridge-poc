@@ -40,7 +40,7 @@ library Pairing {
     uint256 internal constant LOOP2_NEG = 0x54028000000080014000000000000001;
 
     /// @dev True iff prod e(p_i, q_i) == 1.
-    function pairingCheck(Pt[] memory ps, Pt[] memory qs) internal view returns (bool) {
+    function pairingCheck(Pt[] memory ps, Pt[] memory qs) public view returns (bool) {
         return Fq6Lib.eq(finalExponentiation(millerLoop(ps, qs)), Fq6Lib.one());
     }
 

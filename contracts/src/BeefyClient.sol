@@ -6,7 +6,7 @@ import {IBeefyClient} from "./IBeefyClient.sol";
 import {ApkProofLib} from "./apk/ApkProof.sol";
 import {Bitmask} from "./common/bytes/BitMask.sol";
 
-/// Light client of a BEEFY chain whose validators sign with BLS12-381. It keeps the latest verified MMR root.
+/// Light client of a BEEFY chain whose validators sign with BLS12-381. It keeps the latest verified MMR root and its height.
 ///
 /// `submit` is open to anyone: a commitment is accepted only with an aggregate signature over it and an APK proof
 /// that the signers are validators of the current set, at least BEEFY's threshold of them.
@@ -81,21 +81,20 @@ contract BeefyClient is IBeefyClient {
         emit KeysetCommitmentSet(newSetId);
     }
 
-    /// Verifies a signed commitment and stores its MMR root as the head. `commitment` is the 48 bytes the
-    /// validators signed; `apkG1`, `apkG2` and `asigG1` the aggregate key in both groups and the aggregate signature.
+    /// Verifies a signed message (BEEFY commitment) and stores its MMR root as the head.
     function submit(
-        bytes calldata commitment,
+        bytes calldata message,
         bytes calldata apkG1,
         bytes calldata apkG2,
         bytes calldata asigG1,
         bytes calldata bitmask,
         bytes calldata proof
     ) external {
-        _checkFresh(commitment);
+        _checkFresh(message);
         bytes memory keysetCommitmentBytes = _checkSigners(bitmask);
-        _verifySig(commitment, apkG1, apkG2, asigG1);
+        _verifySig(message, apkG1, apkG2, asigG1);
         _verifyKey(keysetCommitmentBytes, apkG1, bitmask, proof);
-        _storeHead(commitment);
+        _storeHead(message);
     }
 
     function beefyHead() external view returns (uint32 blockNumber, bytes32 mmrRoot) {

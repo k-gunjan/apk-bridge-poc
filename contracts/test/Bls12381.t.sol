@@ -3,9 +3,8 @@ pragma solidity ^0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {Bls12381} from "../src/Bls12381.sol";
-import {ApkVerifier} from "../src/ApkVerifier.sol";
+import {BlsAggSigVerifier} from "../src/BlsAggSigVerifier.sol";
 import {BlsFixtures as F} from "./fixtures/BlsFixtures.sol";
-import {ApkFixtures} from "./fixtures/ApkFixtures.sol";
 
 /// Exposes the library's internal functions, so each call has its own line in `--gas-report` and
 /// `vm.expectRevert` sees reverts one call deeper than the test.
@@ -229,7 +228,7 @@ contract Bls12381AggregateTest is Test {
 
     Bls12381Harness immutable bls = new Bls12381Harness();
     Bls12381RevertHarness immutable reverting = new Bls12381RevertHarness();
-    ApkVerifier immutable verifier = new ApkVerifier(ApkFixtures.vk());
+    BlsAggSigVerifier immutable verifier = new BlsAggSigVerifier();
 
     // ---------------------------------------------------------------- t
 

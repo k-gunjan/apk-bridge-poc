@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.30;
 
-import {Bls12381} from "./Bls12381.sol";
+import {BlsAggSigVerifier} from "./BlsAggSigVerifier.sol";
 import {IApkVerifier} from "./IApkVerifier.sol";
 import {Apk, Installed} from "./apk/Apk.sol";
 import {Kzg} from "./apk/pcs/Kzg.sol";
 
-/// APK-381 verifier: BLS12-381 keys, proofs over BW6-767. It holds the KZG verifier key and no other state. The
-/// key is fixed at construction; a verifier for another key or domain size is a new deployment.
+/// APK-381 verifier: BLS12-381 keys, proofs over BW6-767. It holds the KZG verifier key and the signature verifier,
+/// both fixed at construction; a verifier for another key or domain size is a new deployment.
+///
+/// The signature check lives in its own contract, `sigVerifier`, so that this one stays under the code-size limit.
 contract ApkVerifier is IApkVerifier {
-    /// DST ‖ len(DST) for w3f-bls TinyBLS381 (DST = 0x01).
-    bytes internal constant H_DST_PRIME = hex"0101";
-    bytes internal constant MESSAGE_PREFIX = "BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_";
+    BlsAggSigVerifier public immutable sigVerifier;
 
     bytes private verifierKey;
 
-    /// `vk` is g1 ‖ g2 ‖ tau·g2, each 192 bytes. Reverts if a point is malformed or off its curve.
-    constructor(bytes memory vk) {
+    constructor(bytes memory vk, BlsAggSigVerifier sigVerifier_) {
+        require(address(sigVerifier_).code.length != 0, "ApkVerifier: no sig verifier");
         Kzg.decodeVk(vk);
         verifierKey = vk;
+        sigVerifier = sigVerifier_;
     }
 
     function checkKeysetCommitment(bytes calldata keysetCommitment) external view returns (bool) {
@@ -30,7 +31,7 @@ contract ApkVerifier is IApkVerifier {
         view
         returns (bool)
     {
-        return Bls12381.verifyAggSig(H_DST_PRIME, MESSAGE_PREFIX, message, apkG1, apkG2, asigG1);
+        return sigVerifier.verifyAggSig(message, apkG1, apkG2, asigG1);
     }
 
     function verifyAggKey(
