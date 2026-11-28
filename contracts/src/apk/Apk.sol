@@ -162,7 +162,9 @@ library Apk {
         return uint8(m[m.length - 1]) >> (k % 8) == 0;
     }
 
-    function _decodeApk(bytes memory apk) private view returns (Fr memory x, Fr memory y) {
+    /// @dev Rejects only the identity. Curve and subgroup membership are not checked here: the EIP-2537 precompiles in
+    /// `verifyAggSig` check both for the same bytes, and a verifying proof makes apk the sum of keyset points.
+    function _decodeApk(bytes memory apk) private pure returns (Fr memory x, Fr memory y) {
         require(apk.length == 128, "Apk: apk length");
         bytes memory xb = new bytes(64);
         bytes memory yb = new bytes(64);
@@ -173,7 +175,5 @@ library Apk {
         x = Fr381.fromEip2537(xb);
         y = Fr381.fromEip2537(yb);
         require(!(Fr381.isZero(x) && Fr381.isZero(y)), "Apk: apk is the identity");
-        Fr memory rhs = Fr381.add(Fr381.mul(Fr381.square(x), x), Fr381.fromUint(4));
-        require(Fr381.eq(Fr381.square(y), rhs), "Apk: apk not on curve");
     }
 }

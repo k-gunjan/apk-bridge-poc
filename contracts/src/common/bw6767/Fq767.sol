@@ -82,8 +82,12 @@ library Fq767 {
         }
     }
 
-    /// @dev 3x3-word product (6 words), reduced by one modexp call.
-    function mul(Fq memory x, Fq memory y) internal view returns (Fq memory) {
+    /// @dev 3x3-word product (6 words), reduced by one modexp call. The product words and the modexp input
+    /// live in memory past the result and are released before returning.
+    function mul(Fq memory x, Fq memory y) internal view returns (Fq memory z) {
+        z = Fq(0, 0, 0);
+        uint256 m0;
+        assembly ("memory-safe") { m0 := mload(0x40) }
         uint256[6] memory w;
         _mac(w, 0, x.c, y.c);
         _mac(w, 1, x.c, y.b);
@@ -94,7 +98,24 @@ library Fq767 {
         _mac(w, 3, x.b, y.a);
         _mac(w, 3, x.a, y.b);
         _mac(w, 4, x.a, y.a);
-        return _fromWords(ModExp.modexp(abi.encodePacked(w[5], w[4], w[3], w[2], w[1], w[0]), hex"01", _pBytes()));
+        assembly ("memory-safe") {
+            let q := mload(0x40)
+            mstore(q, 192)
+            mstore(add(q, 0x20), 1)
+            mstore(add(q, 0x40), 96)
+            mstore(add(q, 0x60), mload(add(w, 0xa0)))
+            mstore(add(q, 0x80), mload(add(w, 0x80)))
+            mstore(add(q, 0xa0), mload(add(w, 0x60)))
+            mstore(add(q, 0xc0), mload(add(w, 0x40)))
+            mstore(add(q, 0xe0), mload(add(w, 0x20)))
+            mstore(add(q, 0x100), mload(w))
+            mstore8(add(q, 0x120), 1)
+            mstore(add(q, 0x121), P_A)
+            mstore(add(q, 0x141), P_B)
+            mstore(add(q, 0x161), P_C)
+            if iszero(staticcall(gas(), 0x05, q, 0x181, z, 0x60)) { revert(0, 0) }
+            mstore(0x40, m0)
+        }
     }
 
     function square(Fq memory x) internal view returns (Fq memory) {

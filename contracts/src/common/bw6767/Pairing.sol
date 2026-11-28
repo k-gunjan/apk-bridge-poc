@@ -71,11 +71,58 @@ library Pairing {
     /// @dev f_{|x|, Q}(P) over all pairs. The loop runs over the bits of |x| below the top one.
     function _loop1(Pairs memory s) private view returns (Fq6 memory f) {
         f = Fq6Lib.one();
+        Proj[] memory rs = _pin(s);
+        uint256 m0 = _mark();
         for (uint256 i = 63; i > 0; i--) {
-            f = Fq6Lib.square(f);
-            f = _dblAll(s, f);
-            if ((X >> (i - 1)) & 1 == 1) f = _addAll(s, f, s.q);
+            Fq6 memory g = Fq6Lib.square(f);
+            g = _dblAll(s, g);
+            if ((X >> (i - 1)) & 1 == 1) g = _addAll(s, g, s.q);
+            _settle(s, rs, f, g, m0);
         }
+    }
+
+    /// @dev Fresh copies of the r points, which each loop step overwrites in place.
+    function _pin(Pairs memory s) private pure returns (Proj[] memory rs) {
+        rs = new Proj[](s.r.length);
+        for (uint256 j = 0; j < s.r.length; j++) {
+            Proj memory r = s.r[j];
+            rs[j] = Proj(Fq(r.x.a, r.x.b, r.x.c), Fq(r.y.a, r.y.b, r.y.c), Fq(r.z.a, r.z.b, r.z.c));
+            s.r[j] = rs[j];
+        }
+    }
+
+    function _mark() private pure returns (uint256 m) {
+        assembly ("memory-safe") { m := mload(0x40) }
+    }
+
+    /// @dev Copies the step's results into the pinned f and r, then releases everything the step allocated.
+    function _settle(Pairs memory s, Proj[] memory rs, Fq6 memory f, Fq6 memory g, uint256 m0) private pure {
+        _copyFq6(f, g);
+        for (uint256 j = 0; j < rs.length; j++) {
+            _copyFq(rs[j].x, s.r[j].x);
+            _copyFq(rs[j].y, s.r[j].y);
+            _copyFq(rs[j].z, s.r[j].z);
+            s.r[j] = rs[j];
+        }
+        assembly ("memory-safe") { mstore(0x40, m0) }
+    }
+
+    function _copyFq(Fq memory d, Fq memory x) private pure {
+        (d.a, d.b, d.c) = (x.a, x.b, x.c);
+    }
+
+    function _cloneFq6(Fq6 memory x) private pure returns (Fq6 memory d) {
+        d = Fq6Lib.zero();
+        _copyFq6(d, x);
+    }
+
+    function _copyFq6(Fq6 memory d, Fq6 memory x) private pure {
+        _copyFq(d.c0.c0, x.c0.c0);
+        _copyFq(d.c0.c1, x.c0.c1);
+        _copyFq(d.c0.c2, x.c0.c2);
+        _copyFq(d.c1.c0, x.c1.c0);
+        _copyFq(d.c1.c1, x.c1.c1);
+        _copyFq(d.c1.c2, x.c1.c2);
     }
 
     /// @dev Derives [x]Q (as qu = -[|x|]Q and nqu = [|x|]Q), resets r to qu, and returns
@@ -94,17 +141,20 @@ library Pairing {
 
     /// @dev f_{x^2-x-1, [x]Q}(P), seeded with f_u.
     function _loop2(Pairs memory s, Fq6 memory fu, Fq6 memory fuInv) private view returns (Fq6 memory f) {
-        f = fu;
+        f = _cloneFq6(fu);
+        Proj[] memory rs = _pin(s);
+        uint256 m0 = _mark();
         for (uint256 i = LOOP2_LEN - 1; i > 0; i--) {
-            f = Fq6Lib.square(f);
-            f = _dblAll(s, f);
+            Fq6 memory g = Fq6Lib.square(f);
+            g = _dblAll(s, g);
             if ((LOOP2_POS >> (i - 1)) & 1 == 1) {
-                f = Fq6Lib.mul(f, fu);
-                f = _addAll(s, f, s.qu);
+                g = Fq6Lib.mul(g, fu);
+                g = _addAll(s, g, s.qu);
             } else if ((LOOP2_NEG >> (i - 1)) & 1 == 1) {
-                f = Fq6Lib.mul(f, fuInv);
-                f = _addAll(s, f, s.nqu);
+                g = Fq6Lib.mul(g, fuInv);
+                g = _addAll(s, g, s.nqu);
             }
+            _settle(s, rs, f, g, m0);
         }
     }
 
@@ -236,10 +286,13 @@ library Pairing {
         for (uint256 t = e; t != 0; t >>= 1) {
             n++;
         }
-        r = f;
+        r = _cloneFq6(f);
+        uint256 m0 = _mark();
         for (uint256 i = n - 1; i > 0; i--) {
-            r = Fq6Lib.square(r);
-            if ((e >> (i - 1)) & 1 == 1) r = Fq6Lib.mul(r, f);
+            Fq6 memory g = Fq6Lib.square(r);
+            if ((e >> (i - 1)) & 1 == 1) g = Fq6Lib.mul(g, f);
+            _copyFq6(r, g);
+            assembly ("memory-safe") { mstore(0x40, m0) }
         }
     }
 }

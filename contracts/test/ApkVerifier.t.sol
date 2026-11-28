@@ -30,6 +30,10 @@ contract ApkVerifierTest is Test {
         new ApkVerifier(ApkFixtures.vk(), BlsAggSigVerifier(makeAddr("eoa")));
     }
 
+    function test_verifierKey() public view {
+        assertEq(verifier.verifierKey(), ApkFixtures.vk());
+    }
+
     function test_checkKeysetCommitment() public view {
         assertTrue(verifier.checkKeysetCommitment(ApkFixtures.keysetCommitment()));
         assertFalse(verifier.checkKeysetCommitment(new bytes(399)));

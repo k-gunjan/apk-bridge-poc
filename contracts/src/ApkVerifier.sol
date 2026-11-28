@@ -13,7 +13,7 @@ import {Kzg} from "./apk/pcs/Kzg.sol";
 contract ApkVerifier is IApkVerifier {
     BlsAggSigVerifier public immutable sigVerifier;
 
-    bytes private verifierKey;
+    bytes public verifierKey;
 
     constructor(bytes memory vk, BlsAggSigVerifier sigVerifier_) {
         require(address(sigVerifier_).code.length != 0, "ApkVerifier: no sig verifier");

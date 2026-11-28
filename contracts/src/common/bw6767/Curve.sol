@@ -58,9 +58,15 @@ library Curve {
         uint256 n = _bitLength(hi, lo);
         if (n == 0 || isInfinity(p)) return infinity();
         Jac memory acc = fromAffine(p);
+        // acc's coordinates are copied in place each step; everything a step allocates is released after it.
+        acc = Jac(Fq(acc.x.a, acc.x.b, acc.x.c), Fq(acc.y.a, acc.y.b, acc.y.c), Fq(acc.z.a, acc.z.b, acc.z.c));
+        uint256 m0;
+        assembly ("memory-safe") { m0 := mload(0x40) }
         for (uint256 i = n - 1; i > 0; i--) {
-            acc = doubleJ(acc);
-            if (_bit(hi, lo, i - 1)) acc = addMixed(acc, p);
+            Jac memory nxt = doubleJ(acc);
+            if (_bit(hi, lo, i - 1)) nxt = addMixed(nxt, p);
+            _copyJ(acc, nxt);
+            assembly ("memory-safe") { mstore(0x40, m0) }
         }
         return toAffine(acc);
     }
@@ -166,6 +172,15 @@ library Curve {
 
     function toBe192(Pt memory p) internal pure returns (bytes memory) {
         return abi.encodePacked(p.x.a, p.x.b, p.x.c, p.y.a, p.y.b, p.y.c);
+    }
+
+    function _copyJ(Jac memory dst, Jac memory src) private pure {
+        Fq memory dx = dst.x;
+        Fq memory dy = dst.y;
+        Fq memory dz = dst.z;
+        (dx.a, dx.b, dx.c) = (src.x.a, src.x.b, src.x.c);
+        (dy.a, dy.b, dy.c) = (src.y.a, src.y.b, src.y.c);
+        (dz.a, dz.b, dz.c) = (src.z.a, src.z.b, src.z.c);
     }
 
     function _bitLength(uint256 hi, uint256 lo) private pure returns (uint256 n) {
