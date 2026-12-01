@@ -66,6 +66,47 @@ contract KzgTest is Test {
         assertTrue(Kzg.verifyAccumulated(vk, acc, proof));
     }
 
+    /// @dev The fixture's two openings as a `LinearPair`: C_0 folds the five claims with the nus, C_1 = s0 ps0 + s1 ps1.
+    function _linearPair() internal view returns (LinearPair memory q) {
+        (Pt[5] memory cs,, Opening memory o0, Opening memory o1) = _claims();
+        ApkExpect memory e = ApkFixtures.expect();
+        q.bases = new Pt[](5);
+        q.a = new Fr[](5);
+        q.b = new Fr[](5);
+        Fr[5] memory nus = [e.nu0, e.nu1, e.nu2, e.nu3, e.nu4];
+        for (uint256 i = 0; i < 5; i++) {
+            (q.bases[i], q.a[i], q.b[i]) = (cs[i], nus[i], Fr381.zero());
+        }
+        (q.b[2], q.b[3]) = (e.s0, e.s1);
+        (q.x0, q.y0, q.pi0) = (o0.x, o0.y, o0.proof);
+        (q.x1, q.y1, q.pi1) = (o1.x, o1.y, o1.proof);
+    }
+
+    function test_accumulateLinear() public view {
+        LinearPair memory q = _linearPair();
+        ApkExpect memory e = ApkFixtures.expect();
+        VerifierKey memory vk = Kzg.decodeVk(ApkFixtures.vk());
+        (Pt memory acc, Pt memory proof) = Kzg.accumulateLinear(vk, q, Fr381.fromUint(e.c));
+        assertTrue(Curve.eq(acc, e.acc));
+        assertTrue(Curve.eq(proof, e.kproof));
+        assertTrue(Kzg.verifyAccumulated(vk, acc, proof));
+        // a wrong claimed evaluation breaks it
+        q.y1 = Fr381.add(q.y1, Fr381.one());
+        (acc, proof) = Kzg.accumulateLinear(vk, q, Fr381.fromUint(e.c));
+        assertFalse(Kzg.verifyAccumulated(vk, acc, proof));
+    }
+
+    function accumulateLinear(LinearPair memory q) external view {
+        Kzg.accumulateLinear(Kzg.decodeVk(ApkFixtures.vk()), q, Fr381.one());
+    }
+
+    function test_accumulateLinearRevertsOnLengthMismatch() public {
+        LinearPair memory q = _linearPair();
+        q.b = new Fr[](4);
+        vm.expectRevert("Kzg: combination length");
+        this.accumulateLinear(q);
+    }
+
     function test_verifyBatch() public view {
         (,, Opening memory o0, Opening memory o1) = _claims();
         Fr memory c = Fr381.fromUint(ApkFixtures.expect().c);

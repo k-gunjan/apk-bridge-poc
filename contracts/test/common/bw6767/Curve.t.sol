@@ -90,6 +90,37 @@ contract CurveTest is Test {
         _eq(h.msm(ps, ks), expect);
     }
 
+    function test_msmEdgeCases() public view {
+        Pt memory g = G1.generator();
+        Pt[] memory ps = new Pt[](4);
+        Fr[] memory ks = new Fr[](4);
+        // infinity, a zero scalar, g twice (the adds meet as a doubling), and -g cancelling one of them
+        (ps[0], ks[0]) = (Curve.infinity(), Fr(0, 7));
+        (ps[1], ks[1]) = (g, Fr381.zero());
+        (ps[2], ks[2]) = (g, Fr(0, 5));
+        (ps[3], ks[3]) = (g, Fr(0, 5));
+        _eq(h.msm(ps, ks), Curve.mulFr(g, Fr(0, 10)));
+        ps[3] = Curve.neg(g);
+        _eq(h.msm(ps, ks), Curve.infinity());
+        _eq(h.msm(new Pt[](0), new Fr[](0)), Curve.infinity());
+    }
+
+    function test_msmRevertsOnLengthMismatch() public {
+        vm.expectRevert("Curve: msm length");
+        h.msm(new Pt[](2), new Fr[](1));
+    }
+
+    /// forge-config: default.fuzz.runs = 16
+    function testFuzz_msmMatchesSum(uint256 hi0, uint256 lo0, uint256 hi1, uint256 lo1) public view {
+        Fr memory k0 = Fr(bound(hi0, 0, Fr381.R_HI - 1), lo0);
+        Fr memory k1 = Fr(bound(hi1, 0, Fr381.R_HI - 1), lo1);
+        Pt[] memory ps = new Pt[](2);
+        Fr[] memory ks = new Fr[](2);
+        (ps[0], ks[0]) = (G1.generator(), k0);
+        (ps[1], ks[1]) = (CurveFixtures.g1Vectors()[0].p, k1);
+        _eq(h.msm(ps, ks), Curve.add(Curve.mulFr(ps[0], k0), Curve.mulFr(ps[1], k1)));
+    }
+
     function test_decoders() public {
         Pt memory g = G1.generator();
         bytes memory enc = Curve.toBe192(g);

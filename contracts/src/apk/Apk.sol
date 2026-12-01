@@ -123,7 +123,8 @@ library Apk {
         ch.c = TranscriptLib.readRngU128(TranscriptLib.challenge(t, "fiat_shamir_rng"));
     }
 
-    /// @dev Linearisation commitment, claim aggregation at zeta, and the batched KZG check.
+    /// @dev The batched KZG check of the claims at zeta, folded with the nus, and the linearisation polynomial
+    /// r = s0 ps0 + s1 ps1 at zeta * omega.
     function _openings(
         Installed memory s,
         SimpleProof memory p,
@@ -132,17 +133,35 @@ library Apk {
         Lagrange memory l,
         Fr memory b
     ) private view returns (bool) {
-        (Fr memory s0, Fr memory s1) = AffineAddition.linearization(e, b, ch.phi, l.zetaMinusOmegaInv);
-        Pt memory rComm = Curve.add(Curve.mulFr(p.ps0, s0), Curve.mulFr(p.ps1, s1));
-        (Pt memory wComm, Fr memory wAtZeta) = Kzg.aggregateClaims(
-            [s.keysetCommitment.pks0, s.keysetCommitment.pks1, p.ps0, p.ps1, p.q], [p.keyX, p.keyY, p.psX, p.psY, p.qZeta], ch.nus
-        );
-        return Kzg.verifyBatch(
-            s.vk,
-            Opening(wComm, ch.zeta, wAtZeta, p.wProof),
-            Opening(rComm, l.zetaOmega, p.rZetaOmega, p.rProof),
-            Fr381.fromUint(ch.c)
-        );
+        LinearPair memory q = _claims(s, p, ch);
+        q.x1 = l.zetaOmega;
+        (q.b[2], q.b[3]) = AffineAddition.linearization(e, b, ch.phi, l.zetaMinusOmegaInv);
+        (Pt memory acc, Pt memory proof) = Kzg.accumulateLinear(s.vk, q, Fr381.fromUint(ch.c));
+        return Kzg.verifyAccumulated(s.vk, acc, proof);
+    }
+
+    /// @dev The five commitments opened at zeta (keyset x, y, partial sums x, y, quotient), folded with the nus, and
+    /// the linearisation polynomial at zeta * omega. `x1` and the linearisation scalars `b[2]`, `b[3]` are left
+    /// for the caller.
+    function _claims(Installed memory s, SimpleProof memory p, Challenges memory ch)
+        private
+        view
+        returns (LinearPair memory q)
+    {
+        q.bases = new Pt[](5);
+        (q.bases[0], q.bases[1], q.bases[2], q.bases[3], q.bases[4]) =
+            (s.keysetCommitment.pks0, s.keysetCommitment.pks1, p.ps0, p.ps1, p.q);
+        Fr[5] memory ys = [p.keyX, p.keyY, p.psX, p.psY, p.qZeta];
+        q.a = new Fr[](5);
+        q.b = new Fr[](5);
+        q.y0 = Fr381.zero();
+        for (uint256 i = 0; i < 5; i++) {
+            q.a[i] = ch.nus[i];
+            q.b[i] = Fr381.zero();
+            q.y0 = Fr381.add(q.y0, Fr381.mul(ys[i], ch.nus[i]));
+        }
+        (q.x0, q.pi0) = (ch.zeta, p.wProof);
+        (q.y1, q.pi1) = (p.rZetaOmega, p.rProof);
     }
 
     /// @dev The subgroup check: apk-proofs `proof_points_in_g1`.

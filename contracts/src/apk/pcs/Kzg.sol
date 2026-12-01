@@ -22,6 +22,20 @@ struct Opening {
     Pt proof;
 }
 
+/// @dev Two openings whose commitments are combinations of shared bases: C_0 = sum a_i bases_i opened at x_0 to
+/// y_0 with proof pi_0, and C_1 = sum b_i bases_i opened at x_1 to y_1 with proof pi_1.
+struct LinearPair {
+    Pt[] bases;
+    Fr[] a;
+    Fr[] b;
+    Fr x0;
+    Fr y0;
+    Pt pi0;
+    Fr x1;
+    Fr y1;
+    Pt pi1;
+}
+
 /// @title Kzg
 /// @dev w3f-pcs: `aggregate_claims_multiexp` and `KZG::verify_batch` (the batch coefficients are 1 and `c`).
 library Kzg {
@@ -61,6 +75,28 @@ library Kzg {
         Pt memory t1 = Curve.add(o1.comm, Curve.mulFr(o1.proof, o1.x));
         acc = Curve.add(lhs, Curve.neg(Curve.add(t0, Curve.mulFr(t1, c))));
         proof = Curve.add(o0.proof, Curve.mulFr(o1.proof, c));
+    }
+
+    /// @dev `accumulate` for a `LinearPair`, with acc as one msm:
+    /// acc = g1 (y_0 + c y_1) - sum (a_i + c b_i) bases_i - x_0 pi_0 - c x_1 pi_1.
+    function accumulateLinear(VerifierKey memory vk, LinearPair memory q, Fr memory c)
+        internal
+        view
+        returns (Pt memory acc, Pt memory proof)
+    {
+        uint256 n = q.bases.length;
+        require(q.a.length == n && q.b.length == n, "Kzg: combination length");
+        Pt[] memory ps = new Pt[](n + 3);
+        Fr[] memory ks = new Fr[](n + 3);
+        for (uint256 i = 0; i < n; i++) {
+            ps[i] = Curve.neg(q.bases[i]);
+            ks[i] = Fr381.add(q.a[i], Fr381.mul(c, q.b[i]));
+        }
+        (ps[n], ks[n]) = (vk.g1, Fr381.add(q.y0, Fr381.mul(c, q.y1)));
+        (ps[n + 1], ks[n + 1]) = (Curve.neg(q.pi0), q.x0);
+        (ps[n + 2], ks[n + 2]) = (Curve.neg(q.pi1), Fr381.mul(c, q.x1));
+        acc = Curve.msm(ps, ks);
+        proof = Curve.add(q.pi0, Curve.mulFr(q.pi1, c));
     }
 
     /// @dev e(acc, g2) e(proof, tau g2) == 1.

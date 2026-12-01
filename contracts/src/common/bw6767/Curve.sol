@@ -75,13 +75,26 @@ library Curve {
         return mul(p, k.hi, k.lo);
     }
 
-    /// @dev Sum of [k_i] p_i, one scalar multiplication per term.
-    function msm(Pt[] memory ps, Fr[] memory ks) internal view returns (Pt memory acc) {
+    /// @dev Sum of [k_i] p_i, double-and-add with the doublings shared by all terms.
+    function msm(Pt[] memory ps, Fr[] memory ks) internal view returns (Pt memory) {
         require(ps.length == ks.length, "Curve: msm length");
-        acc = infinity();
-        for (uint256 i = 0; i < ps.length; i++) {
-            acc = add(acc, mulFr(ps[i], ks[i]));
+        uint256 n = 0;
+        for (uint256 j = 0; j < ks.length; j++) {
+            uint256 nj = _bitLength(ks[j].hi, ks[j].lo);
+            if (nj > n) n = nj;
         }
+        Jac memory acc = Jac(Fq767.one(), Fq767.one(), Fq767.zero());
+        uint256 m0;
+        assembly ("memory-safe") { m0 := mload(0x40) }
+        for (uint256 i = n; i > 0; i--) {
+            Jac memory nxt = doubleJ(acc);
+            for (uint256 j = 0; j < ps.length; j++) {
+                if (_bit(ks[j].hi, ks[j].lo, i - 1)) nxt = addMixed(nxt, ps[j]);
+            }
+            _copyJ(acc, nxt);
+            assembly ("memory-safe") { mstore(0x40, m0) }
+        }
+        return toAffine(acc);
     }
 
     function fromAffine(Pt memory p) internal pure returns (Jac memory) {
