@@ -20,10 +20,11 @@ contract BeefyClient is IBeefyClient {
 
     address public immutable owner;
     IApkVerifier public apkVerifier;
-
     uint64 private setId;
-    bytes private keysetCommitment;
+    uint64 private keysetSize;
     uint32 private headBlockNumber;
+    /// keccak256 of the current keyset commitment.
+    bytes32 private keysetCommitmentHash;
     bytes32 private headMmrRoot;
 
     event NewMMRRoot(bytes32 mmrRoot, uint32 blockNumber);
@@ -68,16 +69,18 @@ contract BeefyClient is IBeefyClient {
     /// already installed accepts only the same commitment.
     function setKeysetCommitment(uint64 newSetId, bytes calldata newKeysetCommitment) external onlyOwner {
         if (address(apkVerifier) == address(0)) revert ApkVerifierNotSet();
-        if (keysetCommitment.length != 0) {
+        bytes32 hash = keccak256(newKeysetCommitment);
+        if (keysetCommitmentHash != 0) {
             if (newSetId < setId) revert StaleSetId();
             if (newSetId == setId) {
-                if (keccak256(newKeysetCommitment) != keccak256(keysetCommitment)) revert SetIdConflict();
+                if (hash != keysetCommitmentHash) revert SetIdConflict();
                 return;
             }
         }
-        if (!apkVerifier.checkKeysetCommitment(newKeysetCommitment)) revert InvalidKeysetCommitment();
+        if (!apkVerifier.registerKeysetCommitment(newKeysetCommitment)) revert InvalidKeysetCommitment();
         setId = newSetId;
-        keysetCommitment = newKeysetCommitment;
+        keysetSize = ApkProofLib.keysetSize(newKeysetCommitment);
+        keysetCommitmentHash = hash;
         emit KeysetCommitmentSet(newSetId);
     }
 
@@ -91,9 +94,9 @@ contract BeefyClient is IBeefyClient {
         bytes calldata proof
     ) external {
         _checkFresh(message);
-        bytes memory keysetCommitmentBytes = _checkSigners(bitmask);
+        _checkSigners(bitmask);
         _verifySig(message, apkG1, apkG2, asigG1);
-        _verifyKey(keysetCommitmentBytes, apkG1, bitmask, proof);
+        _verifyKey(apkG1, bitmask, proof);
         _storeHead(message);
     }
 
@@ -101,24 +104,22 @@ contract BeefyClient is IBeefyClient {
         return (headBlockNumber, headMmrRoot);
     }
 
-    function currentKeysetCommitment() external view returns (uint64, bytes memory) {
-        return (setId, keysetCommitment);
+    function currentKeysetCommitment() external view returns (uint64, bytes32) {
+        return (setId, keysetCommitmentHash);
     }
 
     /// The verifier and a keyset commitment are set, the block is newer than the head and the set id is the current one.
     function _checkFresh(bytes calldata commitment) private view {
         if (address(apkVerifier) == address(0)) revert ApkVerifierNotSet();
-        if (keysetCommitment.length == 0) revert KeysetCommitmentNotSet();
+        if (keysetCommitmentHash == 0) revert KeysetCommitmentNotSet();
         (, uint32 blockNumber, uint64 commitmentSetId) = _decodeCommitment(commitment);
         if (blockNumber <= headBlockNumber) revert StaleCommitment();
         if (commitmentSetId != setId) revert WrongSetId();
     }
 
-    /// The bitmask has one bit per validator and at least BEEFY's threshold, `n - (n-1)/3`, are set. Returns the
-    /// keyset commitment.
-    function _checkSigners(bytes calldata bitmask) private view returns (bytes memory keysetCommitmentBytes) {
-        keysetCommitmentBytes = keysetCommitment;
-        uint256 size = ApkProofLib.keysetSize(keysetCommitmentBytes);
+    /// The bitmask has one bit per validator and at least BEEFY's threshold, `n - (n-1)/3`, are set.
+    function _checkSigners(bytes calldata bitmask) private view {
+        uint256 size = keysetSize;
         if (!Bitmask.isValid(bitmask, size)) revert InvalidBitmask();
         uint256 signers = Bitmask.countOnes(bitmask);
         uint256 required = size - (size - 1) / 3;
@@ -132,13 +133,8 @@ contract BeefyClient is IBeefyClient {
         if (!apkVerifier.verifyAggSig(commitment, apkG1, apkG2, asigG1)) revert InvalidSignature();
     }
 
-    function _verifyKey(
-        bytes memory keysetCommitmentBytes,
-        bytes calldata apkG1,
-        bytes calldata bitmask,
-        bytes calldata proof
-    ) private view {
-        if (!apkVerifier.verifyAggKey(keysetCommitmentBytes, apkG1, bitmask, proof)) {
+    function _verifyKey(bytes calldata apkG1, bytes calldata bitmask, bytes calldata proof) private view {
+        if (!apkVerifier.verifyAggKey(keysetCommitmentHash, apkG1, bitmask, proof)) {
             revert InvalidProof();
         }
     }

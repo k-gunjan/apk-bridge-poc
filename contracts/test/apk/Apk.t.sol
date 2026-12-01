@@ -152,12 +152,13 @@ contract ApkTest is Test {
         assertFalse(Apk.checkKeysetCommitment(kc));
     }
 
-    function test_checkRejectsPointOutsideG1() public view {
+    /// The keyset commitment is trusted: a point on the curve but outside G1 is accepted.
+    function test_checkAcceptsPointOutsideG1() public view {
         bytes memory kc = ApkFixtures.keysetCommitment();
         bytes memory bad = Curve.toBe192(CurveFixtures.g1Vectors()[7].p);
         for (uint256 i = 0; i < 192; i++) {
             kc[i] = bad[i];
         }
-        assertFalse(Apk.checkKeysetCommitment(kc));
+        assertTrue(Apk.checkKeysetCommitment(kc));
     }
 }

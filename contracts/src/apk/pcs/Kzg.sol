@@ -44,9 +44,9 @@ library Kzg {
     /// @dev 576 bytes: g1 || g2 || tau * g2, each 192 bytes.
     function decodeVk(bytes memory b) internal view returns (VerifierKey memory vk) {
         require(b.length == 576, "Kzg: vk length");
-        vk.g1 = G1.fromBe192(_slice(b, 0));
-        vk.g2 = G2.fromBe192(_slice(b, 192));
-        vk.tauG2 = G2.fromBe192(_slice(b, 384));
+        vk.g1 = G1.fromBe192At(b, 0);
+        vk.g2 = G2.fromBe192At(b, 192);
+        vk.tauG2 = G2.fromBe192At(b, 384);
     }
 
     /// @dev (sum nu_i C_i, sum nu_i y_i): the claims at the same point, folded.
@@ -164,21 +164,10 @@ library Kzg {
     }
 
     function _g1(bytes memory b, uint256 from) private view returns (Pt memory) {
-        return G1.fromBe192(_slice(b, from, 192));
+        return G1.fromBe192At(b, from);
     }
 
     function _fr(bytes memory b, uint256 from) private pure returns (Fr memory) {
-        return Fr381.fromBe48(_slice(b, from, 48));
-    }
-
-    function _slice(bytes memory b, uint256 from) private pure returns (bytes memory) {
-        return _slice(b, from, 192);
-    }
-
-    function _slice(bytes memory b, uint256 from, uint256 len) private pure returns (bytes memory out) {
-        out = new bytes(len);
-        for (uint256 i = 0; i < len; i++) {
-            out[i] = b[from + i];
-        }
+        return Fr381.fromBe48At(b, from);
     }
 }

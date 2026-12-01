@@ -11,9 +11,15 @@ contract ApkVerifierTest is Test {
     BlsAggSigVerifier sigVerifier;
     ApkVerifier verifier;
 
+    event KeysetCommitmentRegistered(bytes32 keysetCommitmentHash);
+
+    bytes32 hash;
+
     function setUp() public {
         sigVerifier = new BlsAggSigVerifier();
         verifier = new ApkVerifier(ApkFixtures.vk(), sigVerifier);
+        assertTrue(verifier.registerKeysetCommitment(ApkFixtures.keysetCommitment()));
+        hash = keccak256(ApkFixtures.keysetCommitment());
     }
 
     function test_constructorRejectsBadKey() public {
@@ -30,14 +36,36 @@ contract ApkVerifierTest is Test {
         new ApkVerifier(ApkFixtures.vk(), BlsAggSigVerifier(makeAddr("eoa")));
     }
 
-    function test_verifierKey() public view {
-        assertEq(verifier.verifierKey(), ApkFixtures.vk());
+    function test_registerKeysetCommitment() public {
+        ApkVerifier fresh = new ApkVerifier(ApkFixtures.vk(), sigVerifier);
+        vm.expectEmit(address(fresh));
+        emit KeysetCommitmentRegistered(hash);
+        assertTrue(fresh.registerKeysetCommitment(ApkFixtures.keysetCommitment()));
+        assertTrue(fresh.verifyAggKey(hash, ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof()));
     }
 
-    function test_checkKeysetCommitment() public view {
-        assertTrue(verifier.checkKeysetCommitment(ApkFixtures.keysetCommitment()));
-        assertFalse(verifier.checkKeysetCommitment(new bytes(399)));
-        assertFalse(verifier.checkKeysetCommitment(""));
+    /// A second registration is not checked again and emits nothing.
+    function test_registerTwice() public {
+        vm.recordLogs();
+        uint256 g = gasleft();
+        assertTrue(verifier.registerKeysetCommitment(ApkFixtures.keysetCommitment()));
+        assertLt(g - gasleft(), 100_000);
+        assertEq(vm.getRecordedLogs().length, 0);
+    }
+
+    function test_registerRejectsMalformed() public {
+        bytes memory bad = ApkFixtures.keysetCommitment();
+        bad[191] = bytes1(uint8(bad[191]) ^ 0x01);
+        assertFalse(verifier.registerKeysetCommitment(bad));
+        assertFalse(verifier.registerKeysetCommitment(new bytes(399)));
+        assertFalse(verifier.registerKeysetCommitment(""));
+        vm.expectRevert("ApkVerifier: keyset not registered");
+        verifier.verifyAggKey(keccak256(bad), ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof());
+    }
+
+    function test_verifyAggKeyNeedsRegisteredKeyset() public {
+        vm.expectRevert("ApkVerifier: keyset not registered");
+        verifier.verifyAggKey(bytes32(0), ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof());
     }
 
     function test_verifyAggSig() public view {
@@ -63,7 +91,7 @@ contract ApkVerifierTest is Test {
     function test_verifyAggKey() public view {
         assertTrue(
             verifier.verifyAggKey(
-                ApkFixtures.keysetCommitment(), ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof()
+                hash, ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof()
             )
         );
     }
@@ -71,13 +99,13 @@ contract ApkVerifierTest is Test {
     function test_verifyAggKeyRejectsOtherBitmask() public view {
         bytes memory mask = ApkFixtures.bitmask();
         mask[0] = bytes1(uint8(mask[0]) ^ 0x02);
-        assertFalse(verifier.verifyAggKey(ApkFixtures.keysetCommitment(), ApkFixtures.apk(), mask, ApkFixtures.proof()));
+        assertFalse(verifier.verifyAggKey(hash, ApkFixtures.apk(), mask, ApkFixtures.proof()));
     }
 
     function test_verifyAggKeyRevertsOnMalformedInput() public {
         vm.expectRevert("Apk: bitmask");
-        verifier.verifyAggKey(ApkFixtures.keysetCommitment(), ApkFixtures.apk(), hex"3f", ApkFixtures.proof());
+        verifier.verifyAggKey(hash, ApkFixtures.apk(), hex"3f", ApkFixtures.proof());
         vm.expectRevert("ApkProof: length");
-        verifier.verifyAggKey(ApkFixtures.keysetCommitment(), ApkFixtures.apk(), ApkFixtures.bitmask(), new bytes(1247));
+        verifier.verifyAggKey(hash, ApkFixtures.apk(), ApkFixtures.bitmask(), new bytes(1247));
     }
 }

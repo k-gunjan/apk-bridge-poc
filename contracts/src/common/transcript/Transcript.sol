@@ -9,24 +9,36 @@ struct Transcript {
     uint256 pending;
     /// `open` says whether any write happened.
     bool open;
+    /// `cap` is how many bytes `buf` can hold before it is reallocated. Writes go in place below it.
+    uint256 cap;
 }
 
 /// @title TranscriptLib
 /// @dev Mutates the transcript in place. Use `copy` to branch from a shared prefix.
+/// `buf` grows like a vector: it keeps spare room after its length and doubles when that runs out, so a write
+/// copies only the new bytes.
 library TranscriptLib {
 
     function newLabeled(bytes memory label_) internal pure returns (Transcript memory t) {
         label(t, label_);
     }
 
-    function copy(Transcript memory t) internal pure returns (Transcript memory) {
-        return Transcript(t.buf, t.pending, t.open);
+    /// @dev A transcript with its own buffer, so writes to either one leave the other unchanged.
+    function copy(Transcript memory t) internal pure returns (Transcript memory c) {
+        (c.pending, c.open) = (t.pending, t.open);
+        bytes memory src = t.buf;
+        uint256 dst = _reserve(c, src.length);
+        _copyWords(dst, src);
     }
 
     /// @dev `seperate`: appends the big-endian u32 length of what was written since the last one.
     function separate(Transcript memory t) internal pure {
         if (t.open) {
-            t.buf = bytes.concat(t.buf, bytes4(uint32(t.pending)));
+            uint256 dst = _reserve(t, 4);
+            uint256 len = t.pending;
+            assembly ("memory-safe") {
+                mstore(dst, shl(224, len))
+            }
             t.open = false;
             t.pending = 0;
         }
@@ -35,7 +47,7 @@ library TranscriptLib {
     /// @dev `write_bytes`.
     function write(Transcript memory t, bytes memory b) internal pure {
         require(t.pending + b.length < 0x80000000, "Transcript: too long");
-        t.buf = bytes.concat(t.buf, b);
+        _copyWords(_reserve(t, b.length), b);
         t.pending += b.length;
         t.open = true;
     }
@@ -97,6 +109,41 @@ library TranscriptLib {
         }
         for (uint256 i = 0; i < n; i++) {
             out[i] = all[i];
+        }
+    }
+
+    /// @dev Extends `t.buf` by `n` bytes and returns where they start. When `cap` is too small, moves `buf` to a
+    /// new allocation of at least twice the size. Each allocation has 32 spare bytes past `cap`, because writes
+    /// store whole words and can run up to 31 bytes past the end.
+    function _reserve(Transcript memory t, uint256 n) private pure returns (uint256 dst) {
+        bytes memory buf = t.buf;
+        uint256 len = buf.length;
+        if (len + n > t.cap) {
+            uint256 cap = 2 * t.cap;
+            if (cap < len + n) cap = len + n;
+            bytes memory grown = new bytes(cap + 32);
+            uint256 to;
+            assembly ("memory-safe") {
+                to := add(grown, 32)
+            }
+            _copyWords(to, buf);
+            (buf, t.buf, t.cap) = (grown, grown, cap);
+        }
+        assembly ("memory-safe") {
+            mstore(buf, add(len, n))
+            dst := add(add(buf, 32), len)
+        }
+    }
+
+    /// @dev Copies `src`'s bytes to `dst` a word at a time, so up to 31 bytes past `dst + src.length` are
+    /// overwritten.
+    function _copyWords(uint256 dst, bytes memory src) private pure {
+        assembly ("memory-safe") {
+            let n := mload(src)
+            let from := add(src, 32)
+            for { let i := 0 } lt(i, n) { i := add(i, 32) } {
+                mstore(add(dst, i), mload(add(from, i)))
+            }
         }
     }
 

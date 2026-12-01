@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.30;
 
+import "../bytes/Codec.sol";
+
 import "../math/Math.sol";
 import "../math/ModExp.sol";
 
@@ -52,14 +54,61 @@ library Fq767 {
         return lt(x, p());
     }
 
+    /// @dev Both operands < p < 2^767, so the raw sum fits in three words; p is subtracted once if it is reached.
     function add(Fq memory x, Fq memory y) internal pure returns (Fq memory z) {
-        z = _rawAdd(x, y);
-        if (!isReduced(z)) z = _rawSub(z, p());
+        z = Fq(0, 0, 0);
+        assembly ("memory-safe") {
+            let xb := mload(add(x, 0x20))
+            let c := add(mload(add(x, 0x40)), mload(add(y, 0x40)))
+            let k := lt(c, mload(add(x, 0x40)))
+            let b := add(xb, mload(add(y, 0x20)))
+            let k2 := lt(b, xb)
+            b := add(b, k)
+            k2 := or(k2, lt(b, k))
+            let a := add(add(mload(x), mload(y)), k2)
+            if or(gt(a, P_A), and(eq(a, P_A), or(gt(b, P_B), and(eq(b, P_B), iszero(lt(c, P_C)))))) {
+                let br := lt(c, P_C)
+                c := sub(c, P_C)
+                let br2 := or(lt(b, P_B), and(eq(b, P_B), br))
+                b := sub(sub(b, P_B), br)
+                a := sub(sub(a, P_A), br2)
+            }
+            mstore(z, a)
+            mstore(add(z, 0x20), b)
+            mstore(add(z, 0x40), c)
+        }
     }
 
-    function sub(Fq memory x, Fq memory y) internal pure returns (Fq memory) {
-        if (!lt(x, y)) return _rawSub(x, y);
-        return _rawSub(_rawAdd(x, p()), y);
+    /// @dev x - y over three words; on a borrow, p is added back (the top word wraps, the result is < p).
+    function sub(Fq memory x, Fq memory y) internal pure returns (Fq memory z) {
+        z = Fq(0, 0, 0);
+        assembly ("memory-safe") {
+            let xc := mload(add(x, 0x40))
+            let yc := mload(add(y, 0x40))
+            let xb := mload(add(x, 0x20))
+            let yb := mload(add(y, 0x20))
+            let xa := mload(x)
+            let ya := mload(y)
+            let c := sub(xc, yc)
+            let br := lt(xc, yc)
+            let b := sub(sub(xb, yb), br)
+            let br2 := or(lt(xb, yb), and(eq(xb, yb), br))
+            let a := sub(sub(xa, ya), br2)
+            if or(lt(xa, ya), and(eq(xa, ya), br2)) {
+                let c2 := add(c, P_C)
+                let k := lt(c2, c)
+                let b2 := add(b, P_B)
+                let k2 := lt(b2, b)
+                b2 := add(b2, k)
+                k2 := or(k2, lt(b2, k))
+                a := add(add(a, P_A), k2)
+                b := b2
+                c := c2
+            }
+            mstore(z, a)
+            mstore(add(z, 0x20), b)
+            mstore(add(z, 0x40), c)
+        }
     }
 
     function neg(Fq memory x) internal pure returns (Fq memory) {
@@ -71,50 +120,676 @@ library Fq767 {
         return add(x, x);
     }
 
-    /// @dev x * k for a small constant k, by double-and-add.
+    /// @dev x * k for a constant k < 2^256, by double-and-add from the top bit, in one assembly block. Each step
+    /// leaves a value below 2p, so one conditional subtraction of p reduces it.
     function mulSmall(Fq memory x, uint256 k) internal pure returns (Fq memory z) {
-        z = zero();
-        Fq memory t = x;
-        while (k != 0) {
-            if (k & 1 == 1) z = add(z, t);
-            k >>= 1;
-            if (k != 0) t = add(t, t);
+        z = Fq(0, 0, 0);
+        if (k == 0) return z;
+        assembly ("memory-safe") {
+            let a := mload(x)
+            let b := mload(add(x, 0x20))
+            let c := mload(add(x, 0x40))
+            // i: the index of k's top bit, counted up since k is small.
+            let i := 0
+            for {} shr(add(i, 1), k) {} { i := add(i, 1) }
+            for {} i {} {
+                i := sub(i, 1)
+                // Doubling by shifts: a < 2^255, since p < 2^767.
+                a := or(shl(1, a), shr(255, b))
+                b := or(shl(1, b), shr(255, c))
+                c := shl(1, c)
+                if or(gt(a, P_A), and(eq(a, P_A), or(gt(b, P_B), and(eq(b, P_B), iszero(lt(c, P_C)))))) {
+                    let br := lt(c, P_C)
+                    c := sub(c, P_C)
+                    let br2 := or(lt(b, P_B), and(eq(b, P_B), br))
+                    b := sub(sub(b, P_B), br)
+                    a := sub(sub(a, P_A), br2)
+                }
+                if and(shr(i, k), 1) {
+                    let s := add(c, mload(add(x, 0x40)))
+                    let cy := lt(s, c)
+                    c := s
+                    s := add(b, mload(add(x, 0x20)))
+                    let cy2 := lt(s, b)
+                    b := add(s, cy)
+                    cy2 := or(cy2, lt(b, cy))
+                    a := add(add(a, mload(x)), cy2)
+                    if or(gt(a, P_A), and(eq(a, P_A), or(gt(b, P_B), and(eq(b, P_B), iszero(lt(c, P_C)))))) {
+                        let br := lt(c, P_C)
+                        c := sub(c, P_C)
+                        let br2 := or(lt(b, P_B), and(eq(b, P_B), br))
+                        b := sub(sub(b, P_B), br)
+                        a := sub(sub(a, P_A), br2)
+                    }
+                }
+            }
+            mstore(z, a)
+            mstore(add(z, 0x20), b)
+            mstore(add(z, 0x40), c)
         }
     }
 
-    /// @dev 3x3-word product (6 words), reduced by one modexp call. The product words and the modexp input
-    /// live in memory past the result and are released before returning.
+    /// @dev 3x3-word product (6 words), reduced by one modexp call. The product is built as the modexp base in scratch
+    /// memory past the free pointer, which is never moved.
     function mul(Fq memory x, Fq memory y) internal view returns (Fq memory z) {
         z = Fq(0, 0, 0);
-        uint256 m0;
-        assembly ("memory-safe") { m0 := mload(0x40) }
-        uint256[6] memory w;
-        _mac(w, 0, x.c, y.c);
-        _mac(w, 1, x.c, y.b);
-        _mac(w, 1, x.b, y.c);
-        _mac(w, 2, x.c, y.a);
-        _mac(w, 2, x.b, y.b);
-        _mac(w, 2, x.a, y.c);
-        _mac(w, 3, x.b, y.a);
-        _mac(w, 3, x.a, y.b);
-        _mac(w, 4, x.a, y.a);
         assembly ("memory-safe") {
+            // Product scanning: column k of the sum is added into (r0, r1, r2), r0 is stored as word k of the modexp base
+            // (at q + 0x100 - 32 k, big-endian), and the accumulator shifts down a word. Per product u v = hi * 2^256 + lo,
+            // with hi from mulmod(u, v, 2^256 - 1); hi <= 2^256 - 2, so hi + carry does not overflow.
+            let r0 := 0
+            let r1 := 0
+            let r2 := 0
+            let u
+            let v
+            let mm
+            let lo
+            u := mload(add(x, 0x40))
+            v := mload(add(y, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0x100), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(x, 0x40))
+            v := mload(add(y, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(x, 0x20))
+            v := mload(add(y, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xe0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(x, 0x40))
+            v := mload(y)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(x, 0x20))
+            v := mload(add(y, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(x)
+            v := mload(add(y, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xc0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(x, 0x20))
+            v := mload(y)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(x)
+            v := mload(add(y, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xa0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(x)
+            v := mload(y)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0x80), r0)
+            mstore(add(mload(0x40), 0x60), r1)
             let q := mload(0x40)
             mstore(q, 192)
             mstore(add(q, 0x20), 1)
             mstore(add(q, 0x40), 96)
-            mstore(add(q, 0x60), mload(add(w, 0xa0)))
-            mstore(add(q, 0x80), mload(add(w, 0x80)))
-            mstore(add(q, 0xa0), mload(add(w, 0x60)))
-            mstore(add(q, 0xc0), mload(add(w, 0x40)))
-            mstore(add(q, 0xe0), mload(add(w, 0x20)))
-            mstore(add(q, 0x100), mload(w))
             mstore8(add(q, 0x120), 1)
             mstore(add(q, 0x121), P_A)
             mstore(add(q, 0x141), P_B)
             mstore(add(q, 0x161), P_C)
             if iszero(staticcall(gas(), 0x05, q, 0x181, z, 0x60)) { revert(0, 0) }
-            mstore(0x40, m0)
+        }
+    }
+
+    /// @dev a b + c d with one reduction, as in `dot3`.
+    function dot2(Fq memory a, Fq memory b, Fq memory c, Fq memory d) internal view returns (Fq memory z) {
+        z = Fq(0, 0, 0);
+        assembly ("memory-safe") {
+            // Product scanning: column k of the sum is added into (r0, r1, r2), r0 is stored as word k of the modexp base
+            // (at q + 0x100 - 32 k, big-endian), and the accumulator shifts down a word. Per product u v = hi * 2^256 + lo,
+            // with hi from mulmod(u, v, 2^256 - 1); hi <= 2^256 - 2, so hi + carry does not overflow.
+            let r0 := 0
+            let r1 := 0
+            let r2 := 0
+            let u
+            let v
+            let mm
+            let lo
+            u := mload(add(a, 0x40))
+            v := mload(add(b, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x40))
+            v := mload(add(d, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0x100), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(a, 0x40))
+            v := mload(add(b, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(a, 0x20))
+            v := mload(add(b, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x40))
+            v := mload(add(d, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x20))
+            v := mload(add(d, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xe0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(a, 0x40))
+            v := mload(b)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(a, 0x20))
+            v := mload(add(b, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(a)
+            v := mload(add(b, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x40))
+            v := mload(d)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x20))
+            v := mload(add(d, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(c)
+            v := mload(add(d, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xc0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(a, 0x20))
+            v := mload(b)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(a)
+            v := mload(add(b, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x20))
+            v := mload(d)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(c)
+            v := mload(add(d, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xa0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(a)
+            v := mload(b)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(c)
+            v := mload(d)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0x80), r0)
+            mstore(add(mload(0x40), 0x60), r1)
+            let q := mload(0x40)
+            mstore(q, 192)
+            mstore(add(q, 0x20), 1)
+            mstore(add(q, 0x40), 96)
+            mstore8(add(q, 0x120), 1)
+            mstore(add(q, 0x121), P_A)
+            mstore(add(q, 0x141), P_B)
+            mstore(add(q, 0x161), P_C)
+            if iszero(staticcall(gas(), 0x05, q, 0x181, z, 0x60)) { revert(0, 0) }
+        }
+    }
+
+    /// @dev a b + c d + e f with one reduction: the products are summed unreduced (3 p^2 < 2^1536, so six words
+    /// still hold the sum) and reduced by one modexp call, laid out as in `mul`.
+    function dot3(Fq memory a, Fq memory b, Fq memory c, Fq memory d, Fq memory e, Fq memory f)
+        internal
+        view
+        returns (Fq memory z)
+    {
+        z = Fq(0, 0, 0);
+        assembly ("memory-safe") {
+            // Product scanning: column k of the sum is added into (r0, r1, r2), r0 is stored as word k of the modexp base
+            // (at q + 0x100 - 32 k, big-endian), and the accumulator shifts down a word. Per product u v = hi * 2^256 + lo,
+            // with hi from mulmod(u, v, 2^256 - 1); hi <= 2^256 - 2, so hi + carry does not overflow.
+            let r0 := 0
+            let r1 := 0
+            let r2 := 0
+            let u
+            let v
+            let mm
+            let lo
+            u := mload(add(a, 0x40))
+            v := mload(add(b, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x40))
+            v := mload(add(d, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(e, 0x40))
+            v := mload(add(f, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0x100), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(a, 0x40))
+            v := mload(add(b, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(a, 0x20))
+            v := mload(add(b, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x40))
+            v := mload(add(d, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x20))
+            v := mload(add(d, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(e, 0x40))
+            v := mload(add(f, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(e, 0x20))
+            v := mload(add(f, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xe0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(a, 0x40))
+            v := mload(b)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(a, 0x20))
+            v := mload(add(b, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(a)
+            v := mload(add(b, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x40))
+            v := mload(d)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x20))
+            v := mload(add(d, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(c)
+            v := mload(add(d, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(e, 0x40))
+            v := mload(f)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(e, 0x20))
+            v := mload(add(f, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(e)
+            v := mload(add(f, 0x40))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xc0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(add(a, 0x20))
+            v := mload(b)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(a)
+            v := mload(add(b, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(c, 0x20))
+            v := mload(d)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(c)
+            v := mload(add(d, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(add(e, 0x20))
+            v := mload(f)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(e)
+            v := mload(add(f, 0x20))
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0xa0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            u := mload(a)
+            v := mload(b)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(c)
+            v := mload(d)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            u := mload(e)
+            v := mload(f)
+            mm := mulmod(u, v, not(0))
+            lo := mul(u, v)
+            mm := sub(sub(mm, lo), lt(mm, lo))
+            r0 := add(r0, lo)
+            mm := add(mm, lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(mload(0x40), 0x80), r0)
+            mstore(add(mload(0x40), 0x60), r1)
+            let q := mload(0x40)
+            mstore(q, 192)
+            mstore(add(q, 0x20), 1)
+            mstore(add(q, 0x40), 96)
+            mstore8(add(q, 0x120), 1)
+            mstore(add(q, 0x121), P_A)
+            mstore(add(q, 0x141), P_B)
+            mstore(add(q, 0x161), P_C)
+            if iszero(staticcall(gas(), 0x05, q, 0x181, z, 0x60)) { revert(0, 0) }
         }
     }
 
@@ -136,27 +811,24 @@ library Fq767 {
     /// @dev 96 big-endian bytes; rejects values >= p.
     function fromBe96(bytes memory b) internal pure returns (Fq memory z) {
         require(b.length == 96, "Fq767: len96");
-        z = _fromWords(b);
+        return fromBe96At(b, 0);
+    }
+
+    /// @dev `fromBe96` of the 96 bytes at `off`.
+    function fromBe96At(bytes memory b, uint256 off) internal pure returns (Fq memory z) {
+        z = wordsAt(b, off);
         require(isReduced(z), "Fq767: not reduced");
     }
 
     /// @dev `fromBe96` that reports a wrong length or an unreduced value instead of reverting.
     function tryFromBe96(bytes memory b) internal pure returns (bool ok, Fq memory z) {
         if (b.length != 96) return (false, z);
-        z = _fromWords(b);
+        z = wordsAt(b, 0);
         ok = isReduced(z);
     }
 
     function toBe96(Fq memory x) internal pure returns (bytes memory) {
         return abi.encodePacked(x.a, x.b, x.c);
-    }
-
-    /// @dev Both operands < 2^768, so the sum cannot carry out of the top word.
-    function _rawAdd(Fq memory x, Fq memory y) private pure returns (Fq memory) {
-        (uint256 cr, uint256 c) = Math.adc(x.c, y.c, 0);
-        uint256 b;
-        (cr, b) = Math.adc(x.b, y.b, cr);
-        return Fq(x.a + y.a + cr, b, c);
     }
 
     /// @dev Requires x >= y.
@@ -167,25 +839,6 @@ library Fq767 {
         return Fq(x.a - y.a - br, b, c);
     }
 
-    /// @dev w += x * y * 2^(256 i). The total never exceeds 6 words for reduced operands.
-    function _mac(uint256[6] memory w, uint256 i, uint256 x, uint256 y) private pure {
-        (uint256 hi, uint256 lo) = Math.mulWide(x, y);
-        _addAt(w, i, lo);
-        _addAt(w, i + 1, hi);
-    }
-
-    function _addAt(uint256[6] memory w, uint256 i, uint256 v) private pure {
-        while (v != 0) {
-            uint256 s;
-            unchecked {
-                s = w[i] + v;
-            }
-            w[i] = s;
-            v = s < v ? 1 : 0;
-            i++;
-        }
-    }
-
     function _pBytes() private pure returns (bytes memory) {
         return abi.encodePacked(P_A, P_B, P_C);
     }
@@ -193,5 +846,10 @@ library Fq767 {
     function _fromWords(bytes memory b) private pure returns (Fq memory) {
         (uint256 a, uint256 bb, uint256 c) = abi.decode(b, (uint256, uint256, uint256));
         return Fq(a, bb, c);
+    }
+
+    /// @dev The 96 big-endian bytes at `off`, read in place and not checked to be below p.
+    function wordsAt(bytes memory b, uint256 off) internal pure returns (Fq memory) {
+        return Fq(Codec.wordAt(b, off), Codec.wordAt(b, off + 32), Codec.wordAt(b, off + 64));
     }
 }

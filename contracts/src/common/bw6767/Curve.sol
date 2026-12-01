@@ -156,13 +156,12 @@ library Curve {
     /// points off the curve.
     function fromBe192(bytes memory data, Fq memory b) internal view returns (Pt memory p) {
         require(data.length == 192, "Curve: len192");
-        bytes memory xb = new bytes(96);
-        bytes memory yb = new bytes(96);
-        for (uint256 i = 0; i < 96; i++) {
-            xb[i] = data[i];
-            yb[i] = data[96 + i];
-        }
-        p = Pt(Fq767.fromBe96(xb), Fq767.fromBe96(yb));
+        return fromBe192At(data, 0, b);
+    }
+
+    /// @dev `fromBe192` of the 192 bytes at `off`.
+    function fromBe192At(bytes memory data, uint256 off, Fq memory b) internal view returns (Pt memory p) {
+        p = Pt(Fq767.fromBe96At(data, off), Fq767.fromBe96At(data, off + 96));
         require(isOnCurve(p, b), "Curve: not on curve");
     }
 
@@ -170,17 +169,13 @@ library Curve {
     /// of reverting.
     function tryFromBe192(bytes memory data, Fq memory b) internal view returns (bool ok, Pt memory p) {
         if (data.length != 192) return (false, p);
-        bytes memory xb = new bytes(96);
-        bytes memory yb = new bytes(96);
-        for (uint256 i = 0; i < 96; i++) {
-            xb[i] = data[i];
-            yb[i] = data[96 + i];
-        }
-        bool okX;
-        bool okY;
-        (okX, p.x) = Fq767.tryFromBe96(xb);
-        (okY, p.y) = Fq767.tryFromBe96(yb);
-        ok = okX && okY && isOnCurve(p, b);
+        return tryFromBe192At(data, 0, b);
+    }
+
+    /// @dev `tryFromBe192` of the 192 bytes at `off`, which must be in range.
+    function tryFromBe192At(bytes memory data, uint256 off, Fq memory b) internal view returns (bool ok, Pt memory p) {
+        p = Pt(Fq767.wordsAt(data, off), Fq767.wordsAt(data, off + 96));
+        ok = Fq767.isReduced(p.x) && Fq767.isReduced(p.y) && isOnCurve(p, b);
     }
 
     function toBe192(Pt memory p) internal pure returns (bytes memory) {
@@ -240,8 +235,16 @@ library G1 {
         return Curve.fromBe192(data, b());
     }
 
+    function fromBe192At(bytes memory data, uint256 off) internal view returns (Pt memory) {
+        return Curve.fromBe192At(data, off, b());
+    }
+
     function tryFromBe192(bytes memory data) internal view returns (bool, Pt memory) {
         return Curve.tryFromBe192(data, b());
+    }
+
+    function tryFromBe192At(bytes memory data, uint256 off) internal view returns (bool, Pt memory) {
+        return Curve.tryFromBe192At(data, off, b());
     }
 }
 
@@ -273,5 +276,9 @@ library G2 {
 
     function fromBe192(bytes memory data) internal view returns (Pt memory) {
         return Curve.fromBe192(data, b());
+    }
+
+    function fromBe192At(bytes memory data, uint256 off) internal view returns (Pt memory) {
+        return Curve.fromBe192At(data, off, b());
     }
 }

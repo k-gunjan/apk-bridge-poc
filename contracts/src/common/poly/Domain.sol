@@ -93,49 +93,54 @@ library DomainLib {
         view
         returns (Lagrange memory l, Fr memory bZeta)
     {
-        Fr[] memory invs = _inverses(d, zeta, mask, k);
-        l.vanishing = Fr381.sub(Fr381.pow(zeta, d.n), Fr381.one());
+        (Fr memory num, Fr memory den) = _bitmaskSum(d, zeta, mask, k);
+        Fr memory one = Fr381.one();
+        Fr[] memory dens = new Fr[](3);
+        dens[0] = Fr381.sub(zeta, one);
+        dens[1] = Fr381.sub(Fr381.mul(d.omega, zeta), one);
+        dens[2] = den;
+        Fr[] memory invs = Fr381.batchInverse(dens);
+        l.vanishing = Fr381.sub(Fr381.pow(zeta, d.n), one);
         Fr memory zOverN = Fr381.mul(l.vanishing, d.nInv);
         l.lFirst = Fr381.mul(zOverN, invs[0]);
         l.lLast = Fr381.mul(zOverN, invs[1]);
         l.zetaMinusOmegaInv = Fr381.sub(zeta, d.omegaInv);
         l.zetaOmega = Fr381.mul(zeta, d.omega);
-        Fr memory s = Fr381.zero();
-        for (uint256 i = 2; i < invs.length; i++) {
-            s = Fr381.add(s, invs[i]);
-        }
-        bZeta = Fr381.mul(zOverN, s);
+        bZeta = Fr381.mul(zOverN, Fr381.mul(num, invs[2]));
     }
 
-    /// @dev One batch inversion of [zeta - 1, omega * zeta - 1, zeta * omega^-i - 1 for each set bit i].
-    function _inverses(Domain memory d, Fr memory zeta, bytes memory mask, uint256 k)
+    /// @dev The sum over set bits i of 1 / (zeta * omega^-i - 1) as a fraction num / den, so that the loop needs no
+    /// inversion. Each step's temporaries are freed: memory does not grow with k. den is zero if a term's
+    /// denominator is, which makes `evaluate`'s inversion revert.
+    function _bitmaskSum(Domain memory d, Fr memory zeta, bytes memory mask, uint256 k)
         private
         view
-        returns (Fr[] memory)
+        returns (Fr memory num, Fr memory den)
     {
-        Fr[] memory dens = new Fr[](2 + _countOnes(mask));
         Fr memory one = Fr381.one();
-        dens[0] = Fr381.sub(zeta, one);
-        dens[1] = Fr381.sub(Fr381.mul(d.omega, zeta), one);
-        Fr memory acc = zeta;
-        uint256 j = 2;
+        num = Fr381.zero();
+        den = Fr381.one();
+        Fr memory acc = Fr(zeta.hi, zeta.lo);
+        uint256 m0;
+        assembly ("memory-safe") {
+            m0 := mload(0x40)
+        }
         for (uint256 i = 0; i < k; i++) {
             if ((uint8(mask[i >> 3]) >> (i & 7)) & 1 == 1) {
-                dens[j++] = Fr381.sub(acc, one);
+                // num / den + 1 / t = (num t + den) / (den t)
+                Fr memory t = Fr381.sub(acc, one);
+                _set(num, Fr381.add(Fr381.mul(num, t), den));
+                _set(den, Fr381.mul(den, t));
             }
-            acc = Fr381.mul(acc, d.omegaInv);
+            _set(acc, Fr381.mul(acc, d.omegaInv));
+            assembly ("memory-safe") {
+                mstore(0x40, m0)
+            }
         }
-        return Fr381.batchInverse(dens);
     }
 
-    function _countOnes(bytes memory mask) private pure returns (uint256 c) {
-        for (uint256 i = 0; i < mask.length; i++) {
-            uint256 v = uint8(mask[i]);
-            while (v != 0) {
-                v &= v - 1;
-                c++;
-            }
-        }
+    function _set(Fr memory dst, Fr memory src) private pure {
+        (dst.hi, dst.lo) = (src.hi, src.lo);
     }
 
     /// @dev (r - 1) / n as a two-word integer; reverts unless n divides r - 1.

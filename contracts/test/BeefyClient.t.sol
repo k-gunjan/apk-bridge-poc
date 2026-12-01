@@ -10,16 +10,19 @@ import {Bls12381} from "../src/Bls12381.sol";
 import {ApkFixtures} from "./fixtures/ApkFixtures.sol";
 
 /// A verifier whose answers the test sets, so the client's own checks can be tested without proofs.
+/// `verifyAggKey` also fails for any hash but the last registered one, so the client must pass the current one.
 contract MockApkVerifier is IApkVerifier {
     bool public checkOk = true;
     bool public sigOk = true;
     bool public keyOk = true;
+    bytes32 public lastRegistered;
 
     function set(bool check, bool sig, bool key) external {
         (checkOk, sigOk, keyOk) = (check, sig, key);
     }
 
-    function checkKeysetCommitment(bytes calldata) external view returns (bool) {
+    function registerKeysetCommitment(bytes calldata keysetCommitment) external returns (bool) {
+        if (checkOk) lastRegistered = keccak256(keysetCommitment);
         return checkOk;
     }
 
@@ -27,8 +30,12 @@ contract MockApkVerifier is IApkVerifier {
         return sigOk;
     }
 
-    function verifyAggKey(bytes calldata, bytes calldata, bytes calldata, bytes calldata) external view returns (bool) {
-        return keyOk;
+    function verifyAggKey(bytes32 keysetCommitmentHash, bytes calldata, bytes calldata, bytes calldata)
+        external
+        view
+        returns (bool)
+    {
+        return keyOk && keysetCommitmentHash == lastRegistered;
     }
 }
 
@@ -136,15 +143,15 @@ contract BeefyClientTest is BeefyClientBase {
         emit KeysetCommitmentSet(SET_ID);
         client.setKeysetCommitment(SET_ID, _kc(5));
         vm.stopPrank();
-        (uint64 id, bytes memory kc) = client.currentKeysetCommitment();
+        (uint64 id, bytes32 kc) = client.currentKeysetCommitment();
         assertEq(id, SET_ID);
-        assertEq(kc, _kc(5));
+        assertEq(kc, keccak256(_kc(5)));
     }
 
     function test_noKeysetCommitmentYet() public view {
-        (uint64 id, bytes memory kc) = client.currentKeysetCommitment();
+        (uint64 id, bytes32 kc) = client.currentKeysetCommitment();
         assertEq(id, 0);
-        assertEq(kc.length, 0);
+        assertEq(kc, bytes32(0));
     }
 
     function test_setKeysetCommitmentOnlyOwner() public {
@@ -176,9 +183,9 @@ contract BeefyClientTest is BeefyClientBase {
         vm.expectRevert(BeefyClient.StaleSetId.selector);
         client.setKeysetCommitment(SET_ID - 1, _kc(7));
         vm.stopPrank();
-        (uint64 id, bytes memory kc) = client.currentKeysetCommitment();
+        (uint64 id, bytes32 kc) = client.currentKeysetCommitment();
         assertEq(id, SET_ID);
-        assertEq(kc, _kc(5));
+        assertEq(kc, keccak256(_kc(5)));
     }
 
     function test_sameSetIdSameCommitmentIsAccepted() public {
@@ -202,9 +209,18 @@ contract BeefyClientTest is BeefyClientBase {
         _ready();
         vm.prank(owner);
         client.setKeysetCommitment(SET_ID + 1, _kc(7));
-        (uint64 id, bytes memory kc) = client.currentKeysetCommitment();
+        (uint64 id, bytes32 kc) = client.currentKeysetCommitment();
         assertEq(id, SET_ID + 1);
-        assertEq(kc, _kc(7));
+        assertEq(kc, keccak256(_kc(7)));
+    }
+
+    function test_submitUsesNewerSet() public {
+        _ready();
+        vm.prank(owner);
+        client.setKeysetCommitment(SET_ID + 1, _kc(7));
+        _submit(_commitment(ROOT, 100, SET_ID + 1), hex"1f");
+        (uint32 number,) = client.beefyHead();
+        assertEq(number, 100);
     }
 
     // ---------------------------------------------------------------- submit
@@ -383,9 +399,9 @@ contract BeefyClientApkTest is BeefyClientBase {
     }
 
     function test_keysetCommitmentIsInstalled() public view {
-        (uint64 id, bytes memory kc) = client.currentKeysetCommitment();
+        (uint64 id, bytes32 kc) = client.currentKeysetCommitment();
         assertEq(id, ApkFixtures.setId());
-        assertEq(kc, ApkFixtures.keysetCommitment());
+        assertEq(kc, keccak256(ApkFixtures.keysetCommitment()));
     }
 
     function test_submitRealCommitment() public {

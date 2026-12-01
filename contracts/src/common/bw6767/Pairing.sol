@@ -280,7 +280,7 @@ library Pairing {
         return Fq6Lib.conjugate(_pow(f, X_PLUS_1_DIV_3));
     }
 
-    /// @dev Square-and-multiply, e > 0.
+    /// @dev Square-and-multiply, e > 0, for f in the cyclotomic subgroup.
     function _pow(Fq6 memory f, uint256 e) private view returns (Fq6 memory r) {
         uint256 n = 0;
         for (uint256 t = e; t != 0; t >>= 1) {
@@ -289,7 +289,7 @@ library Pairing {
         r = _cloneFq6(f);
         uint256 m0 = _mark();
         for (uint256 i = n - 1; i > 0; i--) {
-            Fq6 memory g = Fq6Lib.square(r);
+            Fq6 memory g = Fq6Lib.cyclotomicSquare(r);
             if ((e >> (i - 1)) & 1 == 1) g = Fq6Lib.mul(g, f);
             _copyFq6(r, g);
             assembly ("memory-safe") { mstore(0x40, m0) }

@@ -81,7 +81,10 @@ library Fr381 {
     }
 
     /// @dev 2x2-word product (3 words, since the operands are < 2^381), reduced by one modexp call.
-    function mul(Fr memory x, Fr memory y) internal view returns (Fr memory) {
+    /// The modexp input is written past the free memory pointer and the output straight into `z`, so a call
+    /// allocates only `z`.
+    function mul(Fr memory x, Fr memory y) internal view returns (Fr memory z) {
+        z = Fr(0, 0);
         uint256 w0;
         uint256 w1;
         uint256 w2;
@@ -97,7 +100,19 @@ library Fr381 {
             (c, w1) = Math.adc(w1, l, 0);
             w2 += h + c + x.hi * y.hi;
         }
-        return _fromWords(ModExp.modexp(abi.encodePacked(w2, w1, w0), hex"01", abi.encodePacked(R_HI, R_LO)));
+        assembly ("memory-safe") {
+            let q := mload(0x40)
+            mstore(q, 96)
+            mstore(add(q, 0x20), 1)
+            mstore(add(q, 0x40), 64)
+            mstore(add(q, 0x60), w2)
+            mstore(add(q, 0x80), w1)
+            mstore(add(q, 0xa0), w0)
+            mstore8(add(q, 0xc0), 1)
+            mstore(add(q, 0xc1), R_HI)
+            mstore(add(q, 0xe1), R_LO)
+            if iszero(staticcall(gas(), 0x05, q, 0x101, z, 0x40)) { revert(0, 0) }
+        }
     }
 
     function square(Fr memory x) internal view returns (Fr memory) {
@@ -160,7 +175,13 @@ library Fr381 {
 
     /// @dev 48 big-endian bytes; rejects values >= r.
     function fromBe48(bytes memory b) internal pure returns (Fr memory z) {
-        (uint256 hi, uint256 lo) = Codec.be48(b);
+        require(b.length == 48, "Codec: len48");
+        return fromBe48At(b, 0);
+    }
+
+    /// @dev `fromBe48` of the 48 bytes at `off`.
+    function fromBe48At(bytes memory b, uint256 off) internal pure returns (Fr memory z) {
+        (uint256 hi, uint256 lo) = Codec.be48At(b, off);
         z = Fr(hi, lo);
         require(isReduced(z), "Fr381: not reduced");
     }
@@ -177,7 +198,13 @@ library Fr381 {
     /// @dev One EIP-2537 Fp coordinate: 16 zero bytes then 48 big-endian bytes; rejects values >= r.
     function fromEip2537(bytes memory b) internal pure returns (Fr memory z) {
         require(b.length == 64, "Fr381: len64");
-        (uint256 hi, uint256 lo) = abi.decode(b, (uint256, uint256));
+        return fromEip2537At(b, 0);
+    }
+
+    /// @dev `fromEip2537` of the 64 bytes at `off`.
+    function fromEip2537At(bytes memory b, uint256 off) internal pure returns (Fr memory z) {
+        uint256 hi = Codec.wordAt(b, off);
+        uint256 lo = Codec.wordAt(b, off + 32);
         require(hi >> 128 == 0, "Fr381: padding");
         z = Fr(hi, lo);
         require(isReduced(z), "Fr381: not reduced");

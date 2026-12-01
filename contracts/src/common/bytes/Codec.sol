@@ -7,7 +7,25 @@ library Codec {
     /// @dev 48 big-endian bytes as (hi, lo): hi is the top 16 bytes, lo the low 32.
     function be48(bytes memory b) internal pure returns (uint256 hi, uint256 lo) {
         require(b.length == 48, "Codec: len48");
-        (hi, lo) = abi.decode(abi.encodePacked(bytes16(0), b), (uint256, uint256));
+        return be48At(b, 0);
+    }
+
+    /// @dev `be48` of the 48 bytes at `off`, read in place.
+    function be48At(bytes memory b, uint256 off) internal pure returns (uint256 hi, uint256 lo) {
+        require(off + 48 <= b.length, "Codec: out of range");
+        assembly ("memory-safe") {
+            let p := add(add(b, 32), off)
+            hi := shr(128, mload(p))
+            lo := mload(add(p, 16))
+        }
+    }
+
+    /// @dev The big-endian word at `off`, read in place.
+    function wordAt(bytes memory b, uint256 off) internal pure returns (uint256 w) {
+        require(off + 32 <= b.length, "Codec: out of range");
+        assembly ("memory-safe") {
+            w := mload(add(add(b, 32), off))
+        }
     }
 
     /// @dev Inverse of `be48`; `hi` must fit in 128 bits.

@@ -14,6 +14,10 @@ gas_reports_ignore = ["Bls12381RevertHarness"]
 # High limits for BW6-767 arithmetics
 gas_limit = "18446744073709551615"
 memory_limit = 4294967296
+# The precompile-free BLS12-381 code (src/passethub) favours speed over size: at 200 runs the optimizer moves each
+# 32-byte field constant into the data section and reloads it with codecopy on every use.
+additional_compiler_profiles = [{ name = "passethub", optimizer_runs = 1000000 }]
+compilation_restrictions = [{ paths = "src/passethub/**", optimizer_runs = 1000000 }]
 
 [rpc_endpoints]
 passethub = "https://eth-rpc-testnet.polkadot.io/"

@@ -54,18 +54,16 @@ library Fq3Lib {
         return Fq3(Fq767.mul(x.c0, k), Fq767.mul(x.c1, k), Fq767.mul(x.c2, k));
     }
 
-    /// @dev Karatsuba, 6 Fq multiplications.
+    /// @dev Schoolbook, one reduction per coefficient: with y1' = 3 y1 and y2' = 3 y2,
+    /// c0 = x0 y0 + x1 y2' + x2 y1', c1 = x0 y1 + x1 y0 + x2 y2', c2 = x0 y2 + x1 y1 + x2 y0.
     function mul(Fq3 memory x, Fq3 memory y) internal view returns (Fq3 memory) {
-        Fq memory v0 = Fq767.mul(x.c0, y.c0);
-        Fq memory v1 = Fq767.mul(x.c1, y.c1);
-        Fq memory v2 = Fq767.mul(x.c2, y.c2);
-        Fq memory c0 = Fq767.mul(Fq767.add(x.c1, x.c2), Fq767.add(y.c1, y.c2));
-        c0 = Fq767.add(v0, _nr(Fq767.sub(Fq767.sub(c0, v1), v2)));
-        Fq memory c1 = Fq767.mul(Fq767.add(x.c0, x.c1), Fq767.add(y.c0, y.c1));
-        c1 = Fq767.add(Fq767.sub(Fq767.sub(c1, v0), v1), _nr(v2));
-        Fq memory c2 = Fq767.mul(Fq767.add(x.c0, x.c2), Fq767.add(y.c0, y.c2));
-        c2 = Fq767.add(Fq767.sub(Fq767.sub(c2, v0), v2), v1);
-        return Fq3(c0, c1, c2);
+        Fq memory t1 = _nr(y.c1);
+        Fq memory t2 = _nr(y.c2);
+        return Fq3(
+            Fq767.dot3(x.c0, y.c0, x.c1, t2, x.c2, t1),
+            Fq767.dot3(x.c0, y.c1, x.c1, y.c0, x.c2, t2),
+            Fq767.dot3(x.c0, y.c2, x.c1, y.c1, x.c2, y.c0)
+        );
     }
 
     function square(Fq3 memory x) internal view returns (Fq3 memory) {

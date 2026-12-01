@@ -3,6 +3,7 @@ pragma solidity ^0.8.30;
 
 import "../common/bw6767/Curve.sol";
 import "../common/bw6767/Fr381.sol";
+import "../common/bytes/Codec.sol";
 
 /// @dev apk-proofs `KeysetCommitment`: commitments to the key polynomials and the sizes.
 struct KeysetCommitment {
@@ -35,26 +36,25 @@ library ApkProofLib {
 
     function decodeProof(bytes memory b) internal view returns (SimpleProof memory p) {
         require(b.length == PROOF_LENGTH, "ApkProof: length");
-        p.ps0 = G1.fromBe192(_slice(b, 0, 192));
-        p.ps1 = G1.fromBe192(_slice(b, 192, 192));
-        p.q = G1.fromBe192(_slice(b, 384, 192));
-        p.keyX = Fr381.fromBe48(_slice(b, 576, 48));
-        p.keyY = Fr381.fromBe48(_slice(b, 624, 48));
-        p.psX = Fr381.fromBe48(_slice(b, 672, 48));
-        p.psY = Fr381.fromBe48(_slice(b, 720, 48));
-        p.qZeta = Fr381.fromBe48(_slice(b, 768, 48));
-        p.rZetaOmega = Fr381.fromBe48(_slice(b, 816, 48));
-        p.wProof = G1.fromBe192(_slice(b, 864, 192));
-        p.rProof = G1.fromBe192(_slice(b, 1056, 192));
+        p.ps0 = G1.fromBe192At(b, 0);
+        p.ps1 = G1.fromBe192At(b, 192);
+        p.q = G1.fromBe192At(b, 384);
+        p.keyX = Fr381.fromBe48At(b, 576);
+        p.keyY = Fr381.fromBe48At(b, 624);
+        p.psX = Fr381.fromBe48At(b, 672);
+        p.psY = Fr381.fromBe48At(b, 720);
+        p.qZeta = Fr381.fromBe48At(b, 768);
+        p.rZetaOmega = Fr381.fromBe48At(b, 816);
+        p.wProof = G1.fromBe192At(b, 864);
+        p.rProof = G1.fromBe192At(b, 1056);
     }
 
     /// @dev pks0 || pks1 || domain_size u64 || keyset_size u64.
     function decodeKeysetCommitment(bytes memory b) internal view returns (KeysetCommitment memory k) {
         require(b.length == KEYSET_COMM_LENGTH, "ApkProof: keyset length");
-        k.pks0 = G1.fromBe192(_slice(b, 0, 192));
-        k.pks1 = G1.fromBe192(_slice(b, 192, 192));
-        k.domainSize = uint64(bytes8(_slice(b, 384, 8)));
-        k.keysetSize = uint64(bytes8(_slice(b, 392, 8)));
+        k.pks0 = G1.fromBe192At(b, 0);
+        k.pks1 = G1.fromBe192At(b, 192);
+        (k.domainSize, k.keysetSize) = _sizes(b);
     }
 
     /// @dev `decodeKeysetCommitment` that reports a malformed commitment instead of reverting.
@@ -62,23 +62,22 @@ library ApkProofLib {
         if (b.length != KEYSET_COMM_LENGTH) return (false, k);
         bool ok0;
         bool ok1;
-        (ok0, k.pks0) = G1.tryFromBe192(_slice(b, 0, 192));
-        (ok1, k.pks1) = G1.tryFromBe192(_slice(b, 192, 192));
-        k.domainSize = uint64(bytes8(_slice(b, 384, 8)));
-        k.keysetSize = uint64(bytes8(_slice(b, 392, 8)));
+        (ok0, k.pks0) = G1.tryFromBe192At(b, 0);
+        (ok1, k.pks1) = G1.tryFromBe192At(b, 192);
+        (k.domainSize, k.keysetSize) = _sizes(b);
         ok = ok0 && ok1;
     }
 
     /// @dev The `keysetSize` field of a keyset commitment of the right length.
-    function keysetSize(bytes memory b) internal pure returns (uint64) {
+    function keysetSize(bytes memory b) internal pure returns (uint64 size) {
         require(b.length == KEYSET_COMM_LENGTH, "ApkProof: keyset length");
-        return uint64(bytes8(_slice(b, 392, 8)));
+        (, size) = _sizes(b);
     }
 
-    function _slice(bytes memory b, uint256 from, uint256 len) private pure returns (bytes memory out) {
-        out = new bytes(len);
-        for (uint256 i = 0; i < len; i++) {
-            out[i] = b[from + i];
-        }
+    /// @dev The two u64 at bytes 384..399: the last 16 bytes of the word at 368.
+    function _sizes(bytes memory b) private pure returns (uint64 domainSize, uint64 size) {
+        uint256 w = Codec.wordAt(b, 368);
+        domainSize = uint64(w >> 64);
+        size = uint64(w);
     }
 }

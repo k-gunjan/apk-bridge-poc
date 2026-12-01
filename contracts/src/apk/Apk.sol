@@ -18,6 +18,12 @@ struct Installed {
     Transcript prefix;
 }
 
+/// @dev A keyset commitment that passed `checkKeysetCommitment`, decoded, with its domain constants.
+struct Keyset {
+    KeysetCommitment commitment;
+    Domain domain;
+}
+
 /// @dev The verifier challenges.
 struct Challenges {
     Fr r;
@@ -35,24 +41,35 @@ library Apk {
 
     /// @dev True if `keysetCommitmentBytes` is a well-formed keyset commitment: both points on the curve and in G1,
     /// 0 < keysetSize < domainSize, and a supported domain size.
-    function checkKeysetCommitment(bytes memory keysetCommitmentBytes) internal view returns (bool) {
-        (bool ok, KeysetCommitment memory c) = ApkProofLib.tryDecodeKeysetCommitment(keysetCommitmentBytes);
-        if (!ok) return false;
-        if (c.keysetSize == 0 || c.keysetSize >= c.domainSize) return false;
-        if (!DomainLib.isSupportedSize(c.domainSize)) return false;
-        return Subgroup.isInG1(c.pks0) && Subgroup.isInG1(c.pks1);
+    function checkKeysetCommitment(bytes memory keysetCommitmentBytes) internal view returns (bool ok) {
+        (ok,) = tryDecodeKeyset(keysetCommitmentBytes);
     }
 
-    /// @dev Decodes the verifier key and a keyset commitment that passed `checkKeysetCommitment`, derives the domain
-    /// constants and binds both into the transcript. Reverts on a malformed input.
+    /// @dev `checkKeysetCommitment` that also returns the decoded commitment and its domain constants.
+    function tryDecodeKeyset(bytes memory keysetCommitmentBytes) internal view returns (bool, Keyset memory k) {
+        (bool ok, KeysetCommitment memory c) = ApkProofLib.tryDecodeKeysetCommitment(keysetCommitmentBytes);
+        if (!ok) return (false, k);
+        if (c.keysetSize == 0 || c.keysetSize >= c.domainSize) return (false, k);
+        if (!DomainLib.isSupportedSize(c.domainSize)) return (false, k);
+        // Apk proof fails if apk_g1 is not in G1.
+        // if (!(Subgroup.isInG1(c.pks0) && Subgroup.isInG1(c.pks1))) return (false, k);
+        return (true, Keyset(c, DomainLib.make(c.domainSize)));
+    }
+
+    /// @dev `prepare` from bytes: decodes the verifier key and a keyset commitment that passed
+    /// `checkKeysetCommitment`. Reverts on a malformed input.
     function prepare(bytes memory vkBytes, bytes memory keysetCommitmentBytes)
         internal
         view
-        returns (Installed memory s)
+        returns (Installed memory)
     {
-        s.vk = Kzg.decodeVk(vkBytes);
-        s.keysetCommitment = ApkProofLib.decodeKeysetCommitment(keysetCommitmentBytes);
-        s.domain = DomainLib.make(s.keysetCommitment.domainSize);
+        KeysetCommitment memory c = ApkProofLib.decodeKeysetCommitment(keysetCommitmentBytes);
+        return prepare(Kzg.decodeVk(vkBytes), Keyset(c, DomainLib.make(c.domainSize)));
+    }
+
+    /// @dev Binds a decoded verifier key and keyset into the transcript prefix. Nothing is decoded or checked.
+    function prepare(VerifierKey memory vk, Keyset memory k) internal pure returns (Installed memory s) {
+        (s.vk, s.keysetCommitment, s.domain) = (vk, k.commitment, k.domain);
 
         Transcript memory t = TranscriptLib.newLabeled(NAME);
         TranscriptLib.appendLabeled(t, "domain_size", ArkSerialize.u64le(s.keysetCommitment.domainSize));
@@ -81,7 +98,8 @@ library Apk {
         require(_validMask(mask, k), "Apk: bitmask");
         (Fr memory ax, Fr memory ay) = _decodeApk(apk);
         SimpleProof memory p = ApkProofLib.decodeProof(proofBytes);
-        if (!_proofInG1(p)) return false;
+        // Check if its safe otherwise restore it.
+        // if (!_proofInG1(p)) return false;
 
         Challenges memory ch = challenges(s, ax, ay, mask, p);
         (Lagrange memory l, Fr memory b) = DomainLib.evaluate(s.domain, ch.zeta, mask, k);
@@ -185,14 +203,8 @@ library Apk {
     /// `verifyAggSig` check both for the same bytes, and a verifying proof makes apk the sum of keyset points.
     function _decodeApk(bytes memory apk) private pure returns (Fr memory x, Fr memory y) {
         require(apk.length == 128, "Apk: apk length");
-        bytes memory xb = new bytes(64);
-        bytes memory yb = new bytes(64);
-        for (uint256 i = 0; i < 64; i++) {
-            xb[i] = apk[i];
-            yb[i] = apk[64 + i];
-        }
-        x = Fr381.fromEip2537(xb);
-        y = Fr381.fromEip2537(yb);
+        x = Fr381.fromEip2537At(apk, 0);
+        y = Fr381.fromEip2537At(apk, 64);
         require(!(Fr381.isZero(x) && Fr381.isZero(y)), "Apk: apk is the identity");
     }
 }

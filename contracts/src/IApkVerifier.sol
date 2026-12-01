@@ -7,9 +7,10 @@ pragma solidity ^0.8.30;
 /// Signatures and H(m) are in G1, public keys in G2; apkG1 is the G1 twin of apkG2. Points are in EIP-2537
 /// encoding (G1: 128 bytes, G2: 256 bytes).
 interface IApkVerifier {
-    /// True if `keysetCommitment` is well formed: 400 bytes, both points on the curve and in G1,
-    /// 0 < keysetSize < domainSize, and a supported domain size. Never reverts.
-    function checkKeysetCommitment(bytes calldata keysetCommitment) external view returns (bool);
+    event KeysetCommitmentRegistered(bytes32 keysetCommitmentHash);
+
+    /// Register new keyset commitment.
+    function registerKeysetCommitment(bytes calldata keysetCommitment) external returns (bool);
 
     /// Checks e(asig + t·apkG1, g2) == e(H(m) + t·g1, apkG2), with H(m) computed from `message`, the 48-byte SCALE
     /// commitment, and never taken from the caller.
@@ -21,12 +22,12 @@ interface IApkVerifier {
         view
         returns (bool);
 
-    /// Checks the APK proof that apkG1 is the sum of the keys `bitmask` selects from `keysetCommitment`, which must
-    /// have passed `checkKeysetCommitment`. The bitmask has bit i set for validator i, LSB first, padding bits zero.
+    /// Checks the APK proof that apkG1 is the sum of the keys `bitmask` selects from the registered keyset
+    /// commitment. The bitmask has bit i set for validator i, LSB first, padding bits zero.
     ///
-    /// Returns false if the proof does not verify. Reverts on malformed input.
+    /// Returns false if the proof does not verify. Reverts on malformed input or an unregistered commitment.
     function verifyAggKey(
-        bytes calldata keysetCommitment,
+        bytes32 keysetCommitmentHash,
         bytes calldata apkG1,
         bytes calldata bitmask,
         bytes calldata proof

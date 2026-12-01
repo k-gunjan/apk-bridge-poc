@@ -61,6 +61,31 @@ library Fq6Lib {
         return Fq6(c0, Fq3Lib.double(ab));
     }
 
+    /// @dev x^2 for x in the cyclotomic subgroup (order dividing q^2 - q + 1), by Granger-Scott: 9 Fq products.
+    /// Over Fq2 = Fq[w] / (w^2 - 3) with w = v^3, x = g0 + g1 v + g2 v^2 with g0 = (c0.c0, c1.c1),
+    /// g1 = (c1.c0, c0.c2), g2 = (c0.c1, c1.c2), and x^2 = (3 g0^2 - 2 conj g0) + (3 w g2^2 + 2 conj g1) v
+    /// + (3 g1^2 - 2 conj g2) v^2, where conj(re, im) = (re, -im).
+    function cyclotomicSquare(Fq6 memory x) internal view returns (Fq6 memory) {
+        (Fq memory s0, Fq memory t0) = _sqFq2(x.c0.c0, x.c1.c1);
+        (Fq memory s1, Fq memory t1) = _sqFq2(x.c1.c0, x.c0.c2);
+        (Fq memory s2, Fq memory t2) = _sqFq2(x.c0.c1, x.c1.c2);
+        return Fq6(
+            Fq3(_lin(s0, 3, x.c0.c0, false), _lin(s1, 3, x.c0.c1, false), _lin(s2, 3, x.c0.c2, false)),
+            Fq3(_lin(t2, 9, x.c1.c0, true), _lin(t0, 3, x.c1.c1, true), _lin(t1, 3, x.c1.c2, true))
+        );
+    }
+
+    /// @dev (re + im w)^2 = (re^2 + 3 im^2) + 2 re im w, returned as (re^2 + 3 im^2, 2 re im).
+    function _sqFq2(Fq memory re, Fq memory im) private view returns (Fq memory, Fq memory) {
+        return (Fq767.dot2(re, re, im, Fq767.mulSmall(im, 3)), Fq767.double(Fq767.mul(re, im)));
+    }
+
+    /// @dev k s + 2 g, or k s - 2 g.
+    function _lin(Fq memory s, uint256 k, Fq memory g, bool plus) private pure returns (Fq memory) {
+        Fq memory ks = Fq767.mulSmall(s, k);
+        return plus ? Fq767.add(ks, Fq767.double(g)) : Fq767.sub(ks, Fq767.double(g));
+    }
+
     /// @dev Reverts on zero.
     function inverse(Fq6 memory x) internal view returns (Fq6 memory) {
         Fq3 memory t = Fq3Lib.sub(Fq3Lib.square(x.c0), Fq3Lib.mulByU(Fq3Lib.square(x.c1)));
@@ -76,7 +101,7 @@ library Fq6Lib {
         return Fq6(Fq3Lib.frobenius(x.c0, power), c1);
     }
 
-    /// @dev x * (c0 + c1 u + c4 u v), the sparse line shape of the M-twist: 18 Fq multiplications.
+    /// @dev x * (c0 + c1 u + c4 u v), the sparse line shape of the M-twist: 18 Fq products in 6 reductions (`dot3`).
     /// Slot order is (z0, z1, z2) = x.c0 and (z3, z4, z5) = x.c1.
     function mulBy014(Fq6 memory x, Fq memory c0, Fq memory c1, Fq memory c4) internal view returns (Fq6 memory) {
         Fq[6] memory z = [x.c0.c0, x.c0.c1, x.c0.c2, x.c1.c0, x.c1.c1, x.c1.c2];
@@ -84,24 +109,16 @@ library Fq6Lib {
         Fq memory t4 = Fq767.mulSmall(c4, 3);
         return Fq6(
             Fq3(
-                _dot3(c0, z[0], t1, z[2], t4, z[4]),
-                _dot3(c0, z[1], c1, z[0], t4, z[5]),
-                _dot3(c0, z[2], c1, z[1], c4, z[3])
+                Fq767.dot3(c0, z[0], t1, z[2], t4, z[4]),
+                Fq767.dot3(c0, z[1], c1, z[0], t4, z[5]),
+                Fq767.dot3(c0, z[2], c1, z[1], c4, z[3])
             ),
             Fq3(
-                _dot3(c0, z[3], t1, z[5], t4, z[2]),
-                _dot3(c0, z[4], c1, z[3], c4, z[0]),
-                _dot3(c0, z[5], c1, z[4], c4, z[1])
+                Fq767.dot3(c0, z[3], t1, z[5], t4, z[2]),
+                Fq767.dot3(c0, z[4], c1, z[3], c4, z[0]),
+                Fq767.dot3(c0, z[5], c1, z[4], c4, z[1])
             )
         );
-    }
-
-    function _dot3(Fq memory a, Fq memory b, Fq memory c, Fq memory d, Fq memory e, Fq memory f)
-        private
-        view
-        returns (Fq memory)
-    {
-        return Fq767.add(Fq767.add(Fq767.mul(a, b), Fq767.mul(c, d)), Fq767.mul(e, f));
     }
 
     /// @dev Multiplier of the v component under Frobenius power k, k in 1..5.

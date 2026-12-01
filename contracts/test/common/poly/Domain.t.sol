@@ -67,4 +67,38 @@ contract DomainTest is Test {
         _eq(l.zetaOmega, e.zetaOmega);
         _eq(b, e.bZeta);
     }
+
+    /// b(zeta) against a term-by-term sum, for a 40-bit mask on a domain of 47.
+    /// forge-config: default.fuzz.runs = 32
+    function testFuzz_evaluateBitmaskMatchesTermSum(uint64 bits, uint128 z) public view {
+        uint256 k = 40;
+        bytes memory mask = abi.encodePacked(bytes5(bytes8(bits)));
+        Domain memory d = DomainLib.make(47);
+        Fr memory zeta = Fr(0, uint256(z) + 2);
+        (Lagrange memory l, Fr memory b) = DomainLib.evaluate(d, zeta, mask, k);
+
+        Fr memory sum = Fr381.zero();
+        Fr memory acc = zeta;
+        for (uint256 i = 0; i < k; i++) {
+            if ((uint8(mask[i >> 3]) >> (i & 7)) & 1 == 1) {
+                sum = Fr381.add(sum, Fr381.inverse(Fr381.sub(acc, Fr381.one())));
+            }
+            acc = Fr381.mul(acc, d.omegaInv);
+        }
+        _eq(b, Fr381.mul(Fr381.mul(l.vanishing, d.nInv), sum));
+    }
+
+    function evaluate(Domain memory d, Fr memory zeta, bytes memory mask, uint256 k) external view {
+        DomainLib.evaluate(d, zeta, mask, k);
+    }
+
+    /// zeta = omega^3 makes the term of bit 3 divide by zero.
+    function test_evaluateRevertsOnRootOfSetBit() public {
+        Domain memory d = DomainLib.make(47);
+        Fr memory zeta = Fr381.pow(d.omega, 3);
+        vm.expectRevert("Fr381: inverse of zero");
+        this.evaluate(d, zeta, hex"08", 5);
+        // the same zeta is fine when bit 3 is clear
+        this.evaluate(d, zeta, hex"07", 5);
+    }
 }
