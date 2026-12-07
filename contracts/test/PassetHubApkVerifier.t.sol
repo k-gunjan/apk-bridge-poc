@@ -159,8 +159,7 @@ contract PassetHubApkVerifierTest is Test {
         uint256[4] memory gas;
         for (uint256 m = 0; m < 4; m++) {
             uint256 snap = vm.snapshotState();
-            BeefyClient c = new BeefyClient(address(this));
-            c.setApkVerifier(IApkVerifier(address(v)));
+            BeefyClient c = new BeefyClient(address(this), IApkVerifier(address(v)));
             c.setKeysetCommitment(F.setId(), F.keysetCommitment());
             if (m & 1 != 0) assertTrue(v.checkAggSig(F.commitment(), F.apk(), F.apkG2(), F.asigG1()));
             if (m & 2 != 0) assertTrue(v.checkAggKey(hash, F.apk(), F.bitmask(), F.proof()));

@@ -19,7 +19,7 @@ contract BeefyClient is IBeefyClient {
     uint256 internal constant COMMITMENT_LENGTH = 48;
 
     address public immutable owner;
-    IApkVerifier public apkVerifier;
+    IApkVerifier public immutable apkVerifier;
     uint64 private setId;
     uint64 private keysetSize;
     uint32 private headBlockNumber;
@@ -28,13 +28,10 @@ contract BeefyClient is IBeefyClient {
     bytes32 private headMmrRoot;
 
     event NewMMRRoot(bytes32 mmrRoot, uint32 blockNumber);
-    event ApkVerifierSet(address apkVerifier);
     event KeysetCommitmentSet(uint64 setId);
 
     error NotOwner();
-    error ApkVerifierAlreadySet();
     error InvalidApkVerifier();
-    error ApkVerifierNotSet();
     error KeysetCommitmentNotSet();
     error InvalidKeysetCommitment();
     error StaleSetId();
@@ -52,23 +49,16 @@ contract BeefyClient is IBeefyClient {
         _;
     }
 
-    constructor(address owner_) {
+    constructor(address owner_, IApkVerifier verifier) {
         require(owner_ != address(0), "BeefyClient: zero owner");
-        owner = owner_;
-    }
-
-    /// Sets the verifier, once.
-    function setApkVerifier(IApkVerifier verifier) external onlyOwner {
-        if (address(apkVerifier) != address(0)) revert ApkVerifierAlreadySet();
         if (address(verifier).code.length == 0) revert InvalidApkVerifier();
+        owner = owner_;
         apkVerifier = verifier;
-        emit ApkVerifierSet(address(verifier));
     }
 
     /// Installs the keyset commitment of validator set `newSetId`. Set ids never decrease, and an id that is
     /// already installed accepts only the same commitment.
     function setKeysetCommitment(uint64 newSetId, bytes calldata newKeysetCommitment) external onlyOwner {
-        if (address(apkVerifier) == address(0)) revert ApkVerifierNotSet();
         bytes32 hash = keccak256(newKeysetCommitment);
         if (keysetCommitmentHash != 0) {
             if (newSetId < setId) revert StaleSetId();
@@ -108,9 +98,8 @@ contract BeefyClient is IBeefyClient {
         return (setId, keysetCommitmentHash);
     }
 
-    /// The verifier and a keyset commitment are set, the block is newer than the head and the set id is the current one.
+    /// A keyset commitment is set, the block is newer than the head and the set id is the current one.
     function _checkFresh(bytes calldata commitment) private view {
-        if (address(apkVerifier) == address(0)) revert ApkVerifierNotSet();
         if (keysetCommitmentHash == 0) revert KeysetCommitmentNotSet();
         (, uint32 blockNumber, uint64 commitmentSetId) = _decodeCommitment(commitment);
         if (blockNumber <= headBlockNumber) revert StaleCommitment();

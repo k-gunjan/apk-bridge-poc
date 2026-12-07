@@ -6,7 +6,7 @@ import {IBlsAggSigVerifier} from "./IBlsAggSigVerifier.sol";
 import {G2Lines} from "./common/bw6767/G2Lines.sol";
 
 /// APK-381 verifier for chains without the EIP-2537 precompiles, such as Polkadot Hub, with the signature check of
-/// `PassetHubBlsAggSigVerifier`. There, deploy it linked to the libraries of src/hub767, which have the same functions as
+/// `PassetHubBlsAggSigVerifier`. There, deploy it linked to the libraries of src/passethub/bw6767, which have the same functions as
 /// the ones it is compiled against, and with a `HubG2Lines` (tables of the other kind make every proof fail).
 ///
 /// Where the signature check and the APK proof do not fit in one transaction, anyone can run each in its own:

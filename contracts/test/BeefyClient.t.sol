@@ -42,7 +42,6 @@ contract MockApkVerifier is IApkVerifier {
 
 abstract contract BeefyClientBase is Test {
     event NewMMRRoot(bytes32 mmrRoot, uint32 blockNumber);
-    event ApkVerifierSet(address apkVerifier);
     event KeysetCommitmentSet(uint64 setId);
 
     address owner = makeAddr("owner");
@@ -72,8 +71,8 @@ contract BeefyClientTest is BeefyClientBase {
     bytes constant PROOF = hex"02";
 
     function setUp() public {
-        client = new BeefyClient(owner);
         mock = new MockApkVerifier();
+        client = new BeefyClient(owner, mock);
     }
 
     /// A 400-byte keyset commitment whose keysetSize field is `size`.
@@ -83,7 +82,6 @@ contract BeefyClientTest is BeefyClientBase {
 
     function _ready() internal {
         vm.startPrank(owner);
-        client.setApkVerifier(mock);
         client.setKeysetCommitment(SET_ID, _kc(5));
         vm.stopPrank();
     }
@@ -98,48 +96,25 @@ contract BeefyClientTest is BeefyClientBase {
     function test_owner() public {
         assertEq(client.owner(), owner);
         vm.expectRevert("BeefyClient: zero owner");
-        new BeefyClient(address(0));
+        new BeefyClient(address(0), mock);
     }
 
-    function test_setApkVerifier() public {
-        vm.expectEmit(address(client));
-        emit ApkVerifierSet(address(mock));
-        vm.prank(owner);
-        client.setApkVerifier(mock);
+    function test_apkVerifier() public view {
         assertEq(address(client.apkVerifier()), address(mock));
     }
 
-    function test_setApkVerifierOnce() public {
-        IApkVerifier other = new MockApkVerifier();
-        vm.startPrank(owner);
-        client.setApkVerifier(mock);
-        vm.expectRevert(BeefyClient.ApkVerifierAlreadySet.selector);
-        client.setApkVerifier(other);
-        vm.stopPrank();
-        assertEq(address(client.apkVerifier()), address(mock));
-    }
-
-    function test_setApkVerifierOnlyOwner() public {
-        vm.prank(relayer);
-        vm.expectRevert(BeefyClient.NotOwner.selector);
-        client.setApkVerifier(mock);
-    }
-
-    function test_setApkVerifierNeedsCode() public {
-        vm.startPrank(owner);
+    function test_apkVerifierNeedsCode() public {
+        IApkVerifier eoa = IApkVerifier(makeAddr("eoa"));
         vm.expectRevert(BeefyClient.InvalidApkVerifier.selector);
-        client.setApkVerifier(IApkVerifier(makeAddr("eoa")));
-        vm.stopPrank();
-        // a failed call does not use up the one-time set
-        vm.prank(owner);
-        client.setApkVerifier(mock);
+        new BeefyClient(owner, eoa);
+        vm.expectRevert(BeefyClient.InvalidApkVerifier.selector);
+        new BeefyClient(owner, IApkVerifier(address(0)));
     }
 
     // ---------------------------------------------------------------- keyset commitment
 
     function test_setKeysetCommitment() public {
         vm.startPrank(owner);
-        client.setApkVerifier(mock);
         vm.expectEmit(address(client));
         emit KeysetCommitmentSet(SET_ID);
         client.setKeysetCommitment(SET_ID, _kc(5));
@@ -156,22 +131,12 @@ contract BeefyClientTest is BeefyClientBase {
     }
 
     function test_setKeysetCommitmentOnlyOwner() public {
-        vm.prank(owner);
-        client.setApkVerifier(mock);
         vm.prank(relayer);
         vm.expectRevert(BeefyClient.NotOwner.selector);
         client.setKeysetCommitment(SET_ID, _kc(5));
     }
 
-    function test_setKeysetCommitmentNeedsVerifier() public {
-        vm.prank(owner);
-        vm.expectRevert(BeefyClient.ApkVerifierNotSet.selector);
-        client.setKeysetCommitment(SET_ID, _kc(5));
-    }
-
     function test_setKeysetCommitmentMustBeValid() public {
-        vm.prank(owner);
-        client.setApkVerifier(mock);
         mock.set(false, true, true);
         vm.prank(owner);
         vm.expectRevert(BeefyClient.InvalidKeysetCommitment.selector);
@@ -259,14 +224,7 @@ contract BeefyClientTest is BeefyClientBase {
         assertEq(root, bytes32(uint256(2)));
     }
 
-    function test_submitNeedsVerifier() public {
-        vm.expectRevert(BeefyClient.ApkVerifierNotSet.selector);
-        _submit(_commitment(ROOT, 100, SET_ID), hex"1b");
-    }
-
     function test_submitNeedsKeysetCommitment() public {
-        vm.prank(owner);
-        client.setApkVerifier(mock);
         vm.expectRevert(BeefyClient.KeysetCommitmentNotSet.selector);
         _submit(_commitment(ROOT, 100, SET_ID), hex"1b");
     }
@@ -334,7 +292,6 @@ contract BeefyClientTest is BeefyClientBase {
 
     function test_thresholdForOtherSizes() public {
         vm.startPrank(owner);
-        client.setApkVerifier(mock);
         client.setKeysetCommitment(SET_ID, _kc(7));
         vm.stopPrank();
         bytes memory c = _commitment(ROOT, 100, SET_ID);
@@ -385,9 +342,8 @@ contract BeefyClientApkTest is BeefyClientBase {
 
     function setUp() public {
         verifier = new ApkVerifier(ApkFixtures.vk(), new BlsAggSigVerifier(), TestLines.forVk(ApkFixtures.vk()));
-        client = new BeefyClient(owner);
+        client = new BeefyClient(owner, verifier);
         vm.startPrank(owner);
-        client.setApkVerifier(verifier);
         client.setKeysetCommitment(ApkFixtures.setId(), ApkFixtures.keysetCommitment());
         vm.stopPrank();
     }
