@@ -2,8 +2,8 @@
 pragma solidity ^0.8.30;
 
 import "forge-std/Test.sol";
-import {IApkVerifier} from "../../src/IApkVerifier.sol";
-import {ApkFixtures as F} from "../fixtures/ApkFixtures.sol";
+import {IApkVerifier} from "../../../src/IApkVerifier.sol";
+import {ApkFixtures as F} from "../../fixtures/ApkFixtures.sol";
 
 interface ILines {
     function build(bytes calldata point) external;
@@ -21,7 +21,7 @@ contract HubStackTest is Test {
     function setUp() public {
         msm = _create(vm.parseBytes(_code("HubMsm")));
         address fe = _create(vm.parseBytes(_code("HubFinalExp")));
-        pairing = _create(vm.parseBytes(_link(_code("HubPairing"), "src/hub767/HubFinalExp.sol:HubFinalExp", fe)));
+        pairing = _create(vm.parseBytes(_link(_code("HubPairing"), "src/passethub/bw6767/HubFinalExp.sol:HubFinalExp", fe)));
     }
 
     function _code(string memory n) internal view returns (string memory) {

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.30;
 
 import "forge-std/Test.sol";
-import "../../src/hub767/HubKernel767.sol";
+import "../../../src/passethub/bw6767/HubKernel767.sol";
 
 /// The Montgomery products on raw words, against modexp: z 2^768 = x y (+ u v) mod p.
 contract HubMontTest is Test {

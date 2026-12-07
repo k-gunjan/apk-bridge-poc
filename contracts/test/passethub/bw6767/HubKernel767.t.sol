@@ -3,12 +3,12 @@
 pragma solidity ^0.8.30;
 
 import "forge-std/Test.sol";
-import "../../src/hub767/HubFq6Slots.sol";
-import "../../src/hub767/HubMsm.sol";
-import "../../src/hub767/HubPairing.sol";
+import "../../../src/passethub/bw6767/HubFq6Slots.sol";
+import "../../../src/passethub/bw6767/HubMsm.sol";
+import "../../../src/passethub/bw6767/HubPairing.sol";
 import "./HubTestLines.sol";
-import "../../src/common/bw6767/Subgroup.sol";
-import "../fixtures/CurveFixtures.sol";
+import "../../../src/common/bw6767/Subgroup.sol";
+import "../../fixtures/CurveFixtures.sol";
 
 /// One kernel operation per call, since the workspace needs a call frame of its own.
 contract HubKernelHarness {

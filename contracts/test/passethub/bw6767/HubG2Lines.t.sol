@@ -3,7 +3,7 @@
 pragma solidity ^0.8.30;
 
 import "forge-std/Test.sol";
-import "../../src/hub767/HubPairing.sol";
+import "../../../src/passethub/bw6767/HubPairing.sol";
 import "./HubTestLines.sol";
 
 contract HubG2LinesTest is Test {

@@ -3,8 +3,8 @@
 pragma solidity ^0.8.30;
 
 import "forge-std/Test.sol";
-import "../../src/hub767/HubPairing.sol";
-import "../fixtures/PairingFixtures.sol";
+import "../../../src/passethub/bw6767/HubPairing.sol";
+import "../../fixtures/PairingFixtures.sol";
 import "./HubTestLines.sol";
 
 /// The kernel needs a call frame of its own for each operation.
