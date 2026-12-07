@@ -9,7 +9,7 @@ pragma solidity ^0.8.30;
 interface IApkVerifier {
     event KeysetCommitmentRegistered(bytes32 keysetCommitmentHash);
 
-    /// Register new keyset commitment.
+    /// Registers a keyset commitment. Returns false if it is malformed.
     function registerKeysetCommitment(bytes calldata keysetCommitment) external returns (bool);
 
     /// Checks e(asig + t·apkG1, g2) == e(H(m) + t·g1, apkG2), with H(m) computed from `message`, the 48-byte SCALE

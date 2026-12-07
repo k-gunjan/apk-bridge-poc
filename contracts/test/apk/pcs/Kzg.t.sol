@@ -4,9 +4,16 @@ pragma solidity ^0.8.30;
 import "forge-std/Test.sol";
 import "../../../src/apk/pcs/Kzg.sol";
 import "../../fixtures/ApkFixtures.sol";
+import "../../TestLines.sol";
 import "../../../src/common/transcript/Transcript.sol";
 
 contract KzgTest is Test {
+    address[] lines;
+
+    function setUp() public {
+        lines = TestLines.vkAddresses(TestLines.forVk(ApkFixtures.vk()), ApkFixtures.vk());
+    }
+
     function _eq(Fr memory a, Fr memory b) internal pure {
         assertTrue(Fr381.eq(a, b));
     }
@@ -63,7 +70,7 @@ contract KzgTest is Test {
         (Pt memory acc, Pt memory proof) = Kzg.accumulate(vk, o0, o1, c);
         assertTrue(Curve.eq(acc, e.acc));
         assertTrue(Curve.eq(proof, e.kproof));
-        assertTrue(Kzg.verifyAccumulated(vk, acc, proof));
+        assertTrue(Kzg.verifyAccumulated(lines, acc, proof));
     }
 
     /// @dev The fixture's two openings as a `LinearPair`: C_0 folds the five claims with the nus, C_1 = s0 ps0 + s1 ps1.
@@ -89,11 +96,11 @@ contract KzgTest is Test {
         (Pt memory acc, Pt memory proof) = Kzg.accumulateLinear(vk, q, Fr381.fromUint(e.c));
         assertTrue(Curve.eq(acc, e.acc));
         assertTrue(Curve.eq(proof, e.kproof));
-        assertTrue(Kzg.verifyAccumulated(vk, acc, proof));
+        assertTrue(Kzg.verifyAccumulated(lines, acc, proof));
         // a wrong claimed evaluation breaks it
         q.y1 = Fr381.add(q.y1, Fr381.one());
         (acc, proof) = Kzg.accumulateLinear(vk, q, Fr381.fromUint(e.c));
-        assertFalse(Kzg.verifyAccumulated(vk, acc, proof));
+        assertFalse(Kzg.verifyAccumulated(lines, acc, proof));
     }
 
     function accumulateLinear(LinearPair memory q) external view {
@@ -111,10 +118,10 @@ contract KzgTest is Test {
         (,, Opening memory o0, Opening memory o1) = _claims();
         Fr memory c = Fr381.fromUint(ApkFixtures.expect().c);
         VerifierKey memory vk = Kzg.decodeVk(ApkFixtures.vk());
-        assertTrue(Kzg.verifyBatch(vk, o0, o1, c));
+        assertTrue(Kzg.verifyBatch(vk, lines, o0, o1, c));
         // a wrong claimed evaluation breaks it
         o1.y = Fr381.add(o1.y, Fr381.one());
-        assertFalse(Kzg.verifyBatch(vk, o0, o1, c));
+        assertFalse(Kzg.verifyBatch(vk, lines, o0, o1, c));
     }
 
     function _prefix() internal pure returns (Transcript memory t) {
@@ -131,10 +138,10 @@ contract KzgTest is Test {
         bytes memory ks = ApkFixtures.keysetCommitment();
         Pt[2] memory keyset = [_pt(ks, 0), _pt(ks, 192)];
         bytes memory proof = ApkFixtures.proof();
-        assertTrue(Kzg.verify(ApkFixtures.vk(), proof, keyset, e.rComm, e.zeta, e.zetaOmega, _prefix()));
+        assertTrue(Kzg.verify(ApkFixtures.vk(), lines, proof, keyset, e.rComm, e.zeta, e.zetaOmega, _prefix()));
 
         // a tampered evaluation fails
         proof[600] = bytes1(uint8(proof[600]) ^ 1);
-        assertFalse(Kzg.verify(ApkFixtures.vk(), proof, keyset, e.rComm, e.zeta, e.zetaOmega, _prefix()));
+        assertFalse(Kzg.verify(ApkFixtures.vk(), lines, proof, keyset, e.rComm, e.zeta, e.zetaOmega, _prefix()));
     }
 }

@@ -9,10 +9,11 @@ import "./piop/AffineAddition.sol";
 import "./pcs/Kzg.sol";
 import "./ApkProof.sol";
 
-/// @dev The verifier key and a keyset commitment with what is derived from them: domain constants and the
-/// transcript prefix.
+/// @dev The verifier key and a keyset commitment with what is derived from them: domain constants, the transcript
+/// prefix, and the line tables of g2 and tau g2.
 struct Installed {
     VerifierKey vk;
+    address[] lines;
     KeysetCommitment keysetCommitment;
     Domain domain;
     Transcript prefix;
@@ -24,7 +25,6 @@ struct Keyset {
     Domain domain;
 }
 
-/// @dev The verifier challenges.
 struct Challenges {
     Fr r;
     Fr phi;
@@ -39,8 +39,9 @@ library Apk {
     /// @dev `Bls12_381Config::NAME`, the transcript's root label.
     bytes internal constant NAME = "apk-bls12-381-bw6-767";
 
-    /// @dev True if `keysetCommitmentBytes` is a well-formed keyset commitment: both points on the curve and in G1,
-    /// 0 < keysetSize < domainSize, and a supported domain size.
+    /// @dev True if `keysetCommitmentBytes` is a well-formed keyset commitment: both points on the curve,
+    /// 0 < keysetSize < domainSize, and a supported domain size. The commitment is trusted: its points are not checked
+    /// to be in G1.
     function checkKeysetCommitment(bytes memory keysetCommitmentBytes) internal view returns (bool ok) {
         (ok,) = tryDecodeKeyset(keysetCommitmentBytes);
     }
@@ -51,25 +52,27 @@ library Apk {
         if (!ok) return (false, k);
         if (c.keysetSize == 0 || c.keysetSize >= c.domainSize) return (false, k);
         if (!DomainLib.isSupportedSize(c.domainSize)) return (false, k);
-        // Apk proof fails if apk_g1 is not in G1.
-        // if (!(Subgroup.isInG1(c.pks0) && Subgroup.isInG1(c.pks1))) return (false, k);
         return (true, Keyset(c, DomainLib.make(c.domainSize)));
     }
 
     /// @dev `prepare` from bytes: decodes the verifier key and a keyset commitment that passed
     /// `checkKeysetCommitment`. Reverts on a malformed input.
-    function prepare(bytes memory vkBytes, bytes memory keysetCommitmentBytes)
+    function prepare(bytes memory vkBytes, address[] memory lines, bytes memory keysetCommitmentBytes)
         internal
         view
         returns (Installed memory)
     {
         KeysetCommitment memory c = ApkProofLib.decodeKeysetCommitment(keysetCommitmentBytes);
-        return prepare(Kzg.decodeVk(vkBytes), Keyset(c, DomainLib.make(c.domainSize)));
+        return prepare(Kzg.decodeVk(vkBytes), lines, Keyset(c, DomainLib.make(c.domainSize)));
     }
 
     /// @dev Binds a decoded verifier key and keyset into the transcript prefix. Nothing is decoded or checked.
-    function prepare(VerifierKey memory vk, Keyset memory k) internal pure returns (Installed memory s) {
-        (s.vk, s.keysetCommitment, s.domain) = (vk, k.commitment, k.domain);
+    function prepare(VerifierKey memory vk, address[] memory lines, Keyset memory k)
+        internal
+        pure
+        returns (Installed memory s)
+    {
+        (s.vk, s.lines, s.keysetCommitment, s.domain) = (vk, lines, k.commitment, k.domain);
 
         Transcript memory t = TranscriptLib.newLabeled(NAME);
         TranscriptLib.appendLabeled(t, "domain_size", ArkSerialize.u64le(s.keysetCommitment.domainSize));
@@ -88,7 +91,8 @@ library Apk {
         s.prefix = t;
     }
 
-    /// @dev `verify_simple`.
+    /// @dev `verify_simple` without `proof_points_in_g1`: the proof's points are checked to be on the curve, but not to
+    /// be in G1.
     function verifySimple(Installed memory s, bytes memory apk, bytes memory mask, bytes memory proofBytes)
         internal
         view
@@ -99,7 +103,7 @@ library Apk {
         (Fr memory ax, Fr memory ay) = _decodeApk(apk);
         SimpleProof memory p = ApkProofLib.decodeProof(proofBytes);
         // Check if its safe otherwise restore it.
-        // if (!_proofInG1(p)) return false;
+        if (!_proofInG1(p)) return false;
 
         Challenges memory ch = challenges(s, ax, ay, mask, p);
         (Lagrange memory l, Fr memory b) = DomainLib.evaluate(s.domain, ch.zeta, mask, k);
@@ -155,7 +159,7 @@ library Apk {
         q.x1 = l.zetaOmega;
         (q.b[2], q.b[3]) = AffineAddition.linearization(e, b, ch.phi, l.zetaMinusOmegaInv);
         (Pt memory acc, Pt memory proof) = Kzg.accumulateLinear(s.vk, q, Fr381.fromUint(ch.c));
-        return Kzg.verifyAccumulated(s.vk, acc, proof);
+        return Kzg.verifyAccumulated(s.lines, acc, proof);
     }
 
     /// @dev The five commitments opened at zeta (keyset x, y, partial sums x, y, quotient), folded with the nus, and
@@ -182,7 +186,7 @@ library Apk {
         (q.y1, q.pi1) = (p.rZetaOmega, p.rProof);
     }
 
-    /// @dev The subgroup check: apk-proofs `proof_points_in_g1`.
+    /// @dev apk-proofs `proof_points_in_g1`. `verifySimple` does not call it.
     function _proofInG1(SimpleProof memory p) private view returns (bool) {
         return Subgroup.isInG1(p.ps0) && Subgroup.isInG1(p.ps1) && Subgroup.isInG1(p.q) && Subgroup.isInG1(p.wProof)
             && Subgroup.isInG1(p.rProof);

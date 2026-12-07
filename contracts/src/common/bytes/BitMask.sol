@@ -11,12 +11,10 @@ library Bitmask {
         return uint8(m[m.length - 1]) >> (n % 8) == 0;
     }
 
-    /// @dev Bit i.
     function at(bytes calldata m, uint256 i) internal pure returns (bool) {
         return (uint8(m[i >> 3]) >> (i & 7)) & 1 == 1;
     }
 
-    /// @dev Number of set bits.
     function countOnes(bytes calldata m) internal pure returns (uint256 c) {
         for (uint256 i = 0; i < m.length; i++) {
             uint256 v = uint8(m[i]);

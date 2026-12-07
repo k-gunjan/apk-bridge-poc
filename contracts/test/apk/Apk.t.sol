@@ -4,11 +4,12 @@ pragma solidity ^0.8.30;
 import "forge-std/Test.sol";
 import "../../src/apk/Apk.sol";
 import "../fixtures/ApkFixtures.sol";
+import "../TestLines.sol";
 import "../fixtures/CurveFixtures.sol";
 
 contract ApkHarness {
     function prepare(bytes memory vk, bytes memory ks) external view returns (Installed memory) {
-        return Apk.prepare(vk, ks);
+        return Apk.prepare(vk, new address[](0), ks);
     }
 
     function verifySimple(Installed memory s, bytes memory apk, bytes memory mask, bytes memory proof)
@@ -22,6 +23,11 @@ contract ApkHarness {
 
 contract ApkTest is Test {
     ApkHarness h = new ApkHarness();
+    address[] lines;
+
+    function setUp() public {
+        lines = TestLines.vkAddresses(TestLines.forVk(ApkFixtures.vk()), ApkFixtures.vk());
+    }
 
     function _eq(Fr memory a, Fr memory b) internal pure {
         assertTrue(Fr381.eq(a, b));
@@ -40,7 +46,7 @@ contract ApkTest is Test {
     }
 
     function test_prepare() public view {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         ApkExpect memory e = ApkFixtures.expect();
         assertEq(s.keysetCommitment.domainSize, e.n);
         assertEq(s.keysetCommitment.keysetSize, e.k);
@@ -48,7 +54,7 @@ contract ApkTest is Test {
     }
 
     function test_challengesMatchRust() public view {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         ApkExpect memory e = ApkFixtures.expect();
         (Fr memory ax, Fr memory ay) = _apkCoords();
         SimpleProof memory p = ApkProofLib.decodeProof(ApkFixtures.proof());
@@ -65,19 +71,19 @@ contract ApkTest is Test {
     }
 
     function test_verifySimple() public view {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         assertTrue(Apk.verifySimple(s, ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof()));
     }
 
     function test_rejectsWrongBitmask() public view {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         bytes memory mask = ApkFixtures.bitmask();
         mask[0] = bytes1(uint8(mask[0]) ^ 0x02);
         assertFalse(Apk.verifySimple(s, ApkFixtures.apk(), mask, ApkFixtures.proof()));
     }
 
     function test_rejectsTamperedProof() public view {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         bytes memory proof = ApkFixtures.proof();
         // flip the low bit of q_zeta (bytes 768..815 hold it big-endian)
         proof[815] = bytes1(uint8(proof[815]) ^ 0x01);
@@ -85,7 +91,7 @@ contract ApkTest is Test {
     }
 
     function test_rejectsPointOutsideG1() public view {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         bytes memory proof = ApkFixtures.proof();
         // a curve point that is not a multiple of the generator, in place of the quotient commitment
         bytes memory bad = Curve.toBe192(CurveFixtures.g1Vectors()[7].p);
@@ -96,7 +102,7 @@ contract ApkTest is Test {
     }
 
     function test_rejectsDifferentApk() public view {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         // the BLS12-381 generator is on the curve but is not this proof's apk
         bytes memory g = abi.encodePacked(
             bytes16(0),
@@ -108,7 +114,7 @@ contract ApkTest is Test {
     }
 
     function test_reverts() public {
-        Installed memory s = Apk.prepare(ApkFixtures.vk(), ApkFixtures.keysetCommitment());
+        Installed memory s = Apk.prepare(ApkFixtures.vk(), lines, ApkFixtures.keysetCommitment());
         vm.expectRevert("Apk: bitmask");
         h.verifySimple(s, ApkFixtures.apk(), hex"25", ApkFixtures.proof());
         vm.expectRevert("Apk: apk is the identity");

@@ -14,9 +14,9 @@ import {Pairing381} from "./Pairing381.sol";
 /// this reverts with `Codec381.InvalidPoint`.
 library Bls381 {
     /// @dev As `Bls12381.verifyAggSig`: e(asig + t apkG1, -g2) e(H(m) + t g1, apkG2) = 1, with
-    /// t = keccak256(H(m) ‖ apkG2 ‖ apkG1 ‖ asigG1). The precompile version's point checks are kept: apkG1 is in
-    /// G1 (G1MSM), every point is on its curve, and both pairing inputs that are not built from G1 points are in
-    /// their subgroups (asig + t apkG1, apkG2).
+    /// t = keccak256(H(m) ‖ apkG2 ‖ apkG1 ‖ asigG1). Points are checked as by the precompiles: apkG1 is in G1
+    /// (G1MSM), every point is on its curve, and both pairing inputs that are not built from G1 points are in their
+    /// subgroups (asig + t apkG1, apkG2).
     function verifyAggSig(
         bytes memory hDstPrime,
         bytes memory messagePrefix,

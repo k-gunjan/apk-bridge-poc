@@ -120,7 +120,7 @@ library Fp6 {
         return Fp2.isZero(x) && Fp2.isZero(x + 0x80) && Fp2.isZero(x + 0x100);
     }
 
-    /// @dev Reverts on zero (through Fp.inv returning zero is not detected here; callers pass non-zero values).
+    /// @dev x^-1, or zero for zero: callers pass non-zero values.
     function inv(uint256 z, uint256 x) internal view {
         uint256 t = Fp.alloc(20);
         uint256 t0 = t;

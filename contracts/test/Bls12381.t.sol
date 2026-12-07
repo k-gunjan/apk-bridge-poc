@@ -232,7 +232,7 @@ contract Bls12381AggregateTest is Test {
 
     // ---------------------------------------------------------------- t
 
-    /// Matches the t computed in Rust-Light-Client from the same points.
+    /// Matches the t that w3f-bls derives for the same points.
     function test_aggregateChallenge() public view {
         assertEq(
             bls.aggregateChallenge(F.BEEFY_H, F.BEEFY_APK_G2, F.BEEFY_APK_G1, F.BEEFY_ASIG_G1),

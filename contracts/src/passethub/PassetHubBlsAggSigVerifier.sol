@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.30;
 
+import {IBlsAggSigVerifier} from "../IBlsAggSigVerifier.sol";
 import {Bls381} from "./bls12381/Bls381.sol";
 
 /// Aggregate BLS12-381 signature check for BEEFY, as `BlsAggSigVerifier`, for chains without the EIP-2537
 /// precompiles such as Polkadot Hub: the curve arithmetic, the hash to G1 and the pairing run in Solidity, with only
-/// the modexp precompile. `ApkVerifier` and `BeefyClient` take it in place of `BlsAggSigVerifier`.
-contract PassetHubBlsAggSigVerifier {
+/// the modexp precompile.
+contract PassetHubBlsAggSigVerifier is IBlsAggSigVerifier {
     /// DST ‖ len(DST) for w3f-bls TinyBLS381 (DST = 0x01).
     bytes internal constant H_DST_PRIME = hex"0101";
     bytes internal constant MESSAGE_PREFIX = "BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_";

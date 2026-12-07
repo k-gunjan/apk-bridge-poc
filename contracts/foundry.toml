@@ -8,16 +8,23 @@ solc_version = "0.8.30"
 evm_version = "prague"
 # Gas figures are only meaningful with the optimizer on: this is how the contract gets deployed.
 optimizer = true
-optimizer_runs = 200
+optimizer_runs = 600
 # Rejected points make EIP-2537 burn all forwarded gas; keep those calls out of the report.
 gas_reports_ignore = ["Bls12381RevertHarness"]
 # High limits for BW6-767 arithmetics
 gas_limit = "18446744073709551615"
 memory_limit = 4294967296
+# Forge 1.8 turns this on by default. With it, a `vm.expectRevert` followed by `new X(...)` ends the test as passed: the rest
+# of the test never runs.
+dynamic_test_linking = false
 # The precompile-free BLS12-381 code (src/passethub) favours speed over size: at 200 runs the optimizer moves each
 # 32-byte field constant into the data section and reloads it with codecopy on every use.
 additional_compiler_profiles = [{ name = "passethub", optimizer_runs = 1000000 }]
-compilation_restrictions = [{ paths = "src/passethub/**", optimizer_runs = 1000000 }]
+# src/hub767 likewise.
+compilation_restrictions = [
+  { paths = "src/passethub/**", optimizer_runs = 1000000 },
+  { paths = "src/hub767/**", optimizer_runs = 1000000 },
+]
 
 [rpc_endpoints]
 passethub = "https://eth-rpc-testnet.polkadot.io/"

@@ -9,7 +9,7 @@ import {Codec381} from "../../src/passethub/bls12381/Codec381.sol";
 import {Bls12381} from "../../src/Bls12381.sol";
 import {Tower381Vectors as V} from "./Tower381Vectors.sol";
 
-/// Fp12 arithmetic and the Miller loop against the Python reference model.
+/// Fp12 arithmetic and the Miller loop against test vectors.
 contract Tower381Test is Test {
     function _load(uint256[24] memory v) internal pure returns (uint256 z) {
         z = Fp.alloc(24);

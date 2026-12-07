@@ -3,6 +3,7 @@ pragma solidity ^0.8.30;
 
 import "../../common/bw6767/Curve.sol";
 import "../../common/bw6767/Fr381.sol";
+import "../../common/bw6767/Msm.sol";
 import "../../common/bw6767/Pairing.sol";
 import "../../common/bw6767/Ser.sol";
 import "../../common/transcript/Transcript.sol";
@@ -49,6 +50,14 @@ library Kzg {
         vk.tauG2 = G2.fromBe192At(b, 384);
     }
 
+    /// @dev keccak256 of point `i` of a verifier key's bytes, 0 to 2: the key of its table in `G2Lines`.
+    function vkPointHash(bytes memory b, uint256 i) internal pure returns (bytes32 h) {
+        require(b.length == 576 && i < 3, "Kzg: vk length");
+        assembly ("memory-safe") {
+            h := keccak256(add(add(b, 0x20), mul(i, 192)), 192)
+        }
+    }
+
     /// @dev (sum nu_i C_i, sum nu_i y_i): the claims at the same point, folded.
     function aggregateClaims(Pt[5] memory cs, Fr[5] memory ys, Fr[5] memory nus)
         internal
@@ -77,7 +86,7 @@ library Kzg {
         proof = Curve.add(o0.proof, Curve.mulFr(o1.proof, c));
     }
 
-    /// @dev `accumulate` for a `LinearPair`, with acc as one msm:
+    /// @dev `accumulate` for a `LinearPair`, with one msm for both:
     /// acc = g1 (y_0 + c y_1) - sum (a_i + c b_i) bases_i - x_0 pi_0 - c x_1 pi_1.
     function accumulateLinear(VerifierKey memory vk, LinearPair memory q, Fr memory c)
         internal
@@ -88,26 +97,23 @@ library Kzg {
         require(q.a.length == n && q.b.length == n, "Kzg: combination length");
         Pt[] memory ps = new Pt[](n + 3);
         Fr[] memory ks = new Fr[](n + 3);
+        Fr[] memory ls = new Fr[](n + 3);
         for (uint256 i = 0; i < n; i++) {
-            ps[i] = Curve.neg(q.bases[i]);
-            ks[i] = Fr381.add(q.a[i], Fr381.mul(c, q.b[i]));
+            ps[i] = q.bases[i];
+            ks[i] = Fr381.neg(Fr381.add(q.a[i], Fr381.mul(c, q.b[i])));
         }
         (ps[n], ks[n]) = (vk.g1, Fr381.add(q.y0, Fr381.mul(c, q.y1)));
-        (ps[n + 1], ks[n + 1]) = (Curve.neg(q.pi0), q.x0);
-        (ps[n + 2], ks[n + 2]) = (Curve.neg(q.pi1), Fr381.mul(c, q.x1));
-        acc = Curve.msm(ps, ks);
-        proof = Curve.add(q.pi0, Curve.mulFr(q.pi1, c));
+        (ps[n + 1], ks[n + 1], ls[n + 1]) = (q.pi0, Fr381.neg(q.x0), Fr381.one());
+        (ps[n + 2], ks[n + 2], ls[n + 2]) = (q.pi1, Fr381.neg(Fr381.mul(c, q.x1)), c);
+        return Msm.msm2(ps, ks, ls);
     }
 
-    /// @dev e(acc, g2) e(proof, tau g2) == 1.
-    function verifyAccumulated(VerifierKey memory vk, Pt memory acc, Pt memory proof) internal view returns (bool) {
+    /// @dev e(acc, g2) e(proof, tau g2) == 1. `lines`: the line tables of g2 and of tau g2, see `Pairing.pairingCheck`.
+    function verifyAccumulated(address[] memory lines, Pt memory acc, Pt memory proof) internal view returns (bool) {
         Pt[] memory ps = new Pt[](2);
-        Pt[] memory qs = new Pt[](2);
         ps[0] = acc;
         ps[1] = proof;
-        qs[0] = vk.g2;
-        qs[1] = vk.tauG2;
-        return Pairing.pairingCheck(ps, qs);
+        return Pairing.pairingCheck(ps, lines);
     }
 
     /// @dev Checks the opening proofs of an apk proof against raw vk and proof bytes.
@@ -116,6 +122,7 @@ library Kzg {
     /// Proof layout: ps0, ps1, q (3 x 192), then 6 evaluations (6 x 48), then pi_w, pi_r (2 x 192).
     function verify(
         bytes memory vkBytes,
+        address[] memory lines,
         bytes memory proof,
         Pt[2] memory keyset,
         Pt memory rComm,
@@ -130,7 +137,7 @@ library Kzg {
         TranscriptLib.appendLabeled(t, "opening_proof_at_zeta", ArkSerialize.bw6Affine(o0.proof));
         TranscriptLib.appendLabeled(t, "opening_proof_at_zeta_omega", ArkSerialize.bw6Affine(o1.proof));
         Fr memory c = Fr381.fromUint(TranscriptLib.readRngU128(TranscriptLib.challenge(t, "fiat_shamir_rng")));
-        return verifyBatch(decodeVk(vkBytes), o0, o1, c);
+        return verifyBatch(decodeVk(vkBytes), lines, o0, o1, c);
     }
 
     function _nus(Transcript memory t) private pure returns (Fr[5] memory nus) {
@@ -154,13 +161,19 @@ library Kzg {
         return Opening(comm, zeta, y, _g1(proof, 864));
     }
 
-    function verifyBatch(VerifierKey memory vk, Opening memory o0, Opening memory o1, Fr memory c)
+    function verifyBatch(
+        VerifierKey memory vk,
+        address[] memory lines,
+        Opening memory o0,
+        Opening memory o1,
+        Fr memory c
+    )
         internal
         view
         returns (bool)
     {
         (Pt memory acc, Pt memory proof) = accumulate(vk, o0, o1, c);
-        return verifyAccumulated(vk, acc, proof);
+        return verifyAccumulated(lines, acc, proof);
     }
 
     function _g1(bytes memory b, uint256 from) private view returns (Pt memory) {

@@ -120,8 +120,8 @@ library Fq767 {
         return add(x, x);
     }
 
-    /// @dev x * k for a constant k < 2^256, by double-and-add from the top bit, in one assembly block. Each step
-    /// leaves a value below 2p, so one conditional subtraction of p reduces it.
+    /// @dev x * k for a constant k < 2^256, by double-and-add from the top bit. Each step leaves a value below 2p, so
+    /// one conditional subtraction of p reduces it.
     function mulSmall(Fq memory x, uint256 k) internal pure returns (Fq memory z) {
         z = Fq(0, 0, 0);
         if (k == 0) return z;
@@ -129,7 +129,7 @@ library Fq767 {
             let a := mload(x)
             let b := mload(add(x, 0x20))
             let c := mload(add(x, 0x40))
-            // i: the index of k's top bit, counted up since k is small.
+            // i: the index of k's top bit.
             let i := 0
             for {} shr(add(i, 1), k) {} { i := add(i, 1) }
             for {} i {} {
@@ -174,116 +174,83 @@ library Fq767 {
     function mul(Fq memory x, Fq memory y) internal view returns (Fq memory z) {
         z = Fq(0, 0, 0);
         assembly ("memory-safe") {
-            // Product scanning: column k of the sum is added into (r0, r1, r2), r0 is stored as word k of the modexp base
-            // (at q + 0x100 - 32 k, big-endian), and the accumulator shifts down a word. Per product u v = hi * 2^256 + lo,
-            // with hi from mulmod(u, v, 2^256 - 1); hi <= 2^256 - 2, so hi + carry does not overflow.
-            let r0 := 0
-            let r1 := 0
-            let r2 := 0
-            let u
-            let v
-            let mm
-            let lo
-            u := mload(add(x, 0x40))
-            v := mload(add(y, 0x40))
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            mstore(add(mload(0x40), 0x100), r0)
-            r0 := r1
-            r1 := r2
-            r2 := 0
-            u := mload(add(x, 0x40))
-            v := mload(add(y, 0x20))
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            u := mload(add(x, 0x20))
-            v := mload(add(y, 0x40))
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            mstore(add(mload(0x40), 0xe0), r0)
-            r0 := r1
-            r1 := r2
-            r2 := 0
-            u := mload(add(x, 0x40))
-            v := mload(y)
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            u := mload(add(x, 0x20))
-            v := mload(add(y, 0x20))
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            u := mload(x)
-            v := mload(add(y, 0x40))
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            mstore(add(mload(0x40), 0xc0), r0)
-            r0 := r1
-            r1 := r2
-            r2 := 0
-            u := mload(add(x, 0x20))
-            v := mload(y)
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            u := mload(x)
-            v := mload(add(y, 0x20))
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            mstore(add(mload(0x40), 0xa0), r0)
-            r0 := r1
-            r1 := r2
-            r2 := 0
-            u := mload(x)
-            v := mload(y)
-            mm := mulmod(u, v, not(0))
-            lo := mul(u, v)
-            mm := sub(sub(mm, lo), lt(mm, lo))
-            r0 := add(r0, lo)
-            mm := add(mm, lt(r0, lo))
-            r1 := add(r1, mm)
-            r2 := add(r2, lt(r1, mm))
-            mstore(add(mload(0x40), 0x80), r0)
-            mstore(add(mload(0x40), 0x60), r1)
+            // Product scanning: each column of the product is summed in (r0, r1, r2), r0 is stored as a word of the modexp
+            // base, and the sum shifts down a word. Per product u v = mm' 2^256 + lo, with mm' from mulmod(u, v, 2^256 - 1).
+            let x0 := mload(add(x, 0x40))
+            let x1 := mload(add(x, 0x20))
+            let x2 := mload(x)
+            let y0 := mload(add(y, 0x40))
+            let y1 := mload(add(y, 0x20))
+            y := mload(y)
             let q := mload(0x40)
+            let lo := mul(x0, y0)
+            let mm := mulmod(x0, y0, not(0))
+            mstore(add(q, 0x100), lo)
+            let r0 := sub(sub(mm, lo), lt(mm, lo))
+            let r1
+            let r2
+            lo := mul(x0, y1)
+            mm := mulmod(x0, y1, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            lo := mul(x1, y0)
+            mm := mulmod(x1, y0, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(q, 0xe0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            lo := mul(x0, y)
+            mm := mulmod(x0, y, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            lo := mul(x1, y1)
+            mm := mulmod(x1, y1, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            lo := mul(x2, y0)
+            mm := mulmod(x2, y0, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(q, 0xc0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            lo := mul(x1, y)
+            mm := mulmod(x1, y, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            lo := mul(x2, y1)
+            mm := mulmod(x2, y1, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(q, 0xa0), r0)
+            r0 := r1
+            r1 := r2
+            r2 := 0
+            lo := mul(x2, y)
+            mm := mulmod(x2, y, not(0))
+            r0 := add(r0, lo)
+            mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            r1 := add(r1, mm)
+            r2 := add(r2, lt(r1, mm))
+            mstore(add(q, 0x80), r0)
+            mstore(add(q, 0x60), r1)
             mstore(q, 192)
             mstore(add(q, 0x20), 1)
             mstore(add(q, 0x40), 96)
@@ -510,9 +477,7 @@ library Fq767 {
     {
         z = Fq(0, 0, 0);
         assembly ("memory-safe") {
-            // Product scanning: column k of the sum is added into (r0, r1, r2), r0 is stored as word k of the modexp base
-            // (at q + 0x100 - 32 k, big-endian), and the accumulator shifts down a word. Per product u v = hi * 2^256 + lo,
-            // with hi from mulmod(u, v, 2^256 - 1); hi <= 2^256 - 2, so hi + carry does not overflow.
+            // Product scanning, as in `dot2`.
             let r0 := 0
             let r1 := 0
             let r2 := 0
@@ -793,8 +758,21 @@ library Fq767 {
         }
     }
 
-    function square(Fq memory x) internal view returns (Fq memory) {
-        return mul(x, x);
+    /// @dev x^2 by one modexp call with exponent 2.
+    function square(Fq memory x) internal view returns (Fq memory z) {
+        z = Fq(0, 0, 0);
+        assembly ("memory-safe") {
+            let q := mload(0x40)
+            mstore(q, 96)
+            mstore(add(q, 0x20), 1)
+            mstore(add(q, 0x40), 96)
+            mcopy(add(q, 0x60), x, 0x60)
+            mstore8(add(q, 0xc0), 2)
+            mstore(add(q, 0xc1), P_A)
+            mstore(add(q, 0xe1), P_B)
+            mstore(add(q, 0x101), P_C)
+            if iszero(staticcall(gas(), 0x05, q, 0x121, z, 0x60)) { revert(0, 0) }
+        }
     }
 
     function pow(Fq memory base, uint256 e) internal view returns (Fq memory) {

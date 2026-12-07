@@ -7,6 +7,7 @@ import {ApkVerifier} from "../src/ApkVerifier.sol";
 import {BlsAggSigVerifier} from "../src/BlsAggSigVerifier.sol";
 import {IApkVerifier} from "../src/IApkVerifier.sol";
 import {Bls12381} from "../src/Bls12381.sol";
+import {TestLines} from "./TestLines.sol";
 import {ApkFixtures} from "./fixtures/ApkFixtures.sol";
 
 /// A verifier whose answers the test sets, so the client's own checks can be tested without proofs.
@@ -383,7 +384,7 @@ contract BeefyClientApkTest is BeefyClientBase {
     ApkVerifier verifier;
 
     function setUp() public {
-        verifier = new ApkVerifier(ApkFixtures.vk(), new BlsAggSigVerifier());
+        verifier = new ApkVerifier(ApkFixtures.vk(), new BlsAggSigVerifier(), TestLines.forVk(ApkFixtures.vk()));
         client = new BeefyClient(owner);
         vm.startPrank(owner);
         client.setApkVerifier(verifier);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.30;
 
-/// Field vectors from the Python reference model: a, b, c, d (hi, lo each), then a c, a + c, a - c, (a + b u)(c + d u)
+/// Field vectors: a, b, c, d (hi, lo each), then a c, a + c, a - c, (a + b u)(c + d u)
 /// and (a + b u)^2.
 library Field381Vectors {
     function fields() internal pure returns (uint256[22][32] memory v) {
