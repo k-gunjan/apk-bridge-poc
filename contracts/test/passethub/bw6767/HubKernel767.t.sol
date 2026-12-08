@@ -48,13 +48,13 @@ contract HubKernelHarness {
         HubKernel767.fq6Square();
         Fq6 memory sq = HubFq6Slots.read(HubKernel767.F0);
         HubFq6Slots.copy6(HubKernel767.F0, a);
-        uint256 at;
+        uint256 ptr;
         assembly ("memory-safe") {
-            at := add(table, 0x20)
+            ptr := add(table, 0x20)
         }
-        HubKernel767.toTable(at, l[0]);
-        HubKernel767.toTable(at + 0x60, l[1]);
-        HubKernel767.fq6Line(at, pt);
+        HubKernel767.toTable(ptr, l[0]);
+        HubKernel767.toTable(ptr + 0x60, l[1]);
+        HubKernel767.fq6Line(ptr, pt);
         return (sq, HubFq6Slots.read(HubKernel767.F0));
     }
 
@@ -98,13 +98,13 @@ contract HubKernelHarness {
             HubKernel767.store(pt + i * ST, p[i]);
             HubKernel767.store(pt + (2 + i) * ST, Fq767.square(p[i]));
         }
-        uint256 at;
+        uint256 ptr;
         assembly ("memory-safe") {
-            at := add(table, 0x20)
+            ptr := add(table, 0x20)
         }
-        HubKernel767.toTable(at, l[0]);
-        HubKernel767.toTable(at + 0x60, l[1]);
-        HubKernel767.fq6Line(at, pt);
+        HubKernel767.toTable(ptr, l[0]);
+        HubKernel767.toTable(ptr + 0x60, l[1]);
+        HubKernel767.fq6Line(ptr, pt);
         return HubFq6Slots.read(HubKernel767.F0);
     }
 

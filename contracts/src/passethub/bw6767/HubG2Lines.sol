@@ -43,7 +43,7 @@ library HubMillerPlan {
 /// tables depend on the points only, so anyone may build them, and a table can be used by any verifier. Three calls of
 /// `build` per point.
 contract HubG2Lines {
-    event LinesBuilt(bytes32 indexed pointHash, uint256 stage, address at);
+    event LinesBuilt(bytes32 indexed pointHash, uint256 stage, address addr);
 
     /// keccak256 of the point's 192 bytes => the data contracts built so far.
     mapping(bytes32 => address[3]) private tables;
@@ -70,11 +70,11 @@ contract HubG2Lines {
         if (stage == HubMillerPlan.STAGES) return;
         Pt memory q = G2.fromBe192(point);
         require(!Curve.isInfinity(q), "HubG2Lines: infinity");
-        address at = _store(_lines(q, stage == 0 ? q : _nextBase(t[stage - 1], stage - 1), stage));
-        t[stage] = at;
+        address addr = _store(_lines(q, stage == 0 ? q : _nextBase(t[stage - 1], stage - 1), stage));
+        t[stage] = addr;
         // Only our own libraries and a contract creation by this contract come before this, so no reentrancy can reorder this event.
         // forge-lint: disable-next-line(reentrancy-events)
-        emit LinesBuilt(hash, stage, at);
+        emit LinesBuilt(hash, stage, addr);
     }
 
     /// @dev The contents of a stage's data contract.
@@ -135,12 +135,12 @@ contract HubG2Lines {
         }
         Fq memory inv = Fq767.inverse(pre[n - 1]);
         for (uint256 i = n; i > 0; i--) {
-            uint256 at = raw + (i - 1) * step;
+            uint256 ptr = raw + (i - 1) * step;
             Fq memory z = i == 1 ? inv : Fq767.mul(inv, pre[i - 2]);
-            inv = Fq767.mul(inv, HubKernel767.load(at));
+            inv = Fq767.mul(inv, HubKernel767.load(ptr));
             Pt memory l = Pt(
-                Fq767.mul(HubKernel767.load(at + HubKernel767.STRIDE), z),
-                Fq767.mul(HubKernel767.load(at + 2 * HubKernel767.STRIDE), z)
+                Fq767.mul(HubKernel767.load(ptr + HubKernel767.STRIDE), z),
+                Fq767.mul(HubKernel767.load(ptr + 2 * HubKernel767.STRIDE), z)
             );
             HubKernel767.toTable(to + (i - 1) * HubMillerPlan.LINE, l.x);
             HubKernel767.toTable(to + (i - 1) * HubMillerPlan.LINE + 0x60, l.y);
@@ -181,21 +181,21 @@ contract HubG2Lines {
         }
     }
 
-    function _nextBase(address at, uint256 stage) private view returns (Pt memory p) {
+    function _nextBase(address addr, uint256 stage) private view returns (Pt memory p) {
         uint256 from = 1 + HubMillerPlan.linesSize(stage);
         p = Curve.infinity();
         assembly ("memory-safe") {
-            extcodecopy(at, mload(p), from, 0x60)
-            extcodecopy(at, mload(add(p, 0x20)), add(from, 0x60), 0x60)
+            extcodecopy(addr, mload(p), from, 0x60)
+            extcodecopy(addr, mload(add(p, 0x20)), add(from, 0x60), 0x60)
         }
     }
 
     /// @dev Creates a contract whose code is `code`. Its first byte is 0 (STOP), so a call to it does nothing.
-    function _store(bytes memory code) private returns (address at) {
+    function _store(bytes memory code) private returns (address addr) {
         bytes memory init = abi.encodePacked(hex"600B5981380380925939F3", code);
         assembly ("memory-safe") {
-            at := create(0, add(init, 0x20), mload(init))
+            addr := create(0, add(init, 0x20), mload(init))
         }
-        require(at != address(0) && at.code.length == code.length, "HubG2Lines: create failed");
+        require(addr != address(0) && addr.code.length == code.length, "HubG2Lines: create failed");
     }
 }

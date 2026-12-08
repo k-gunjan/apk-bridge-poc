@@ -11,7 +11,7 @@ library Bitmask {
         return uint8(m[m.length - 1]) >> (n % 8) == 0;
     }
 
-    function at(bytes calldata m, uint256 i) internal pure returns (bool) {
+    function bit(bytes calldata m, uint256 i) internal pure returns (bool) {
         return (uint8(m[i >> 3]) >> (i & 7)) & 1 == 1;
     }
 

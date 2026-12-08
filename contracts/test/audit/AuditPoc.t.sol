@@ -29,15 +29,15 @@ contract KernelUnderflowHarness {
             probe := add(big, 0x20)
         }
         // A word of `big` that mul4's result store (d = 0x22c0, last limb at d + 0x40) overwrites.
-        uint256 at = 0x2300;
-        require(probe < at && at < probe + 0x4000, "layout");
+        uint256 ptr = 0x2300;
+        require(probe < ptr && ptr < probe + 0x4000, "layout");
         assembly {
-            mstore(at, 0x1234)
-            before := mload(at)
+            mstore(ptr, 0x1234)
+            before := mload(ptr)
         }
         Kernel767.mul4(0x22c0, 0x22c0, 0x2340);
         assembly {
-            afterMul := mload(at)
+            afterMul := mload(ptr)
         }
     }
 }

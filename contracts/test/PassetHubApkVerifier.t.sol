@@ -34,12 +34,12 @@ contract PassetHubApkVerifierTest is Test {
         string memory mark = string.concat("__$", _head(vm.toString(h), 2, 34), "$__");
         code = vm.replace(code, mark, _head(vm.toLowercase(vm.toString(lib)), 2, 40));
         bytes memory init = vm.parseBytes(code);
-        address at;
+        address addr;
         assembly ("memory-safe") {
-            at := create(0, add(init, 0x20), mload(init))
+            addr := create(0, add(init, 0x20), mload(init))
         }
-        require(at != address(0), "deploy");
-        return at;
+        require(addr != address(0), "deploy");
+        return addr;
     }
 
     function _head(string memory s, uint256 from, uint256 n) internal pure returns (string memory) {

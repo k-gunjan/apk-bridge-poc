@@ -9,7 +9,7 @@ import "./HubTestLines.sol";
 contract HubG2LinesTest is Test {
     HubG2Lines g = new HubG2Lines();
 
-    event LinesBuilt(bytes32 indexed pointHash, uint256 stage, address at);
+    event LinesBuilt(bytes32 indexed pointHash, uint256 stage, address addr);
 
     function _bytes(Pt memory p) internal pure returns (bytes memory) {
         return Curve.toBe192(p);
@@ -35,11 +35,11 @@ contract HubG2LinesTest is Test {
         Fq memory s = Fq767.add(Fq767.mul(l.x, p.x), Fq767.mul(l.y, p.y));
         // the 1, as a table would hold it
         Fq memory one = Fq767.zero();
-        uint256 at;
+        uint256 ptr;
         assembly ("memory-safe") {
-            at := one
+            ptr := one
         }
-        HubKernel767.toTable(at, Fq767.one());
+        HubKernel767.toTable(ptr, Fq767.one());
         return Fq767.eq(Fq767.add(s, one), Fq767.zero());
     }
 
@@ -55,23 +55,23 @@ contract HubG2LinesTest is Test {
             bytes memory code = t[s].code;
             assertEq(code.length, HubMillerPlan.codeSize(s));
             assertEq(uint8(code[0]), 0);
-            uint256 at = 1;
+            uint256 off = 1;
             Pt memory r = base;
             uint256 e = HubMillerPlan.digits(s);
             for (uint256 i = 63; i > 0; i--) {
-                at = _step(code, at, r, r);
+                off = _step(code, off, r, r);
                 r = Curve.double(r);
                 if ((e >> (i - 1)) & 1 == 1) {
-                    at = _step(code, at, r, base);
+                    off = _step(code, off, r, base);
                     r = Curve.add(r, base);
                 }
             }
             Pt memory next = r;
-            if (s != 2) at = _step(code, at, r, Curve.neg(q));
+            if (s != 2) off = _step(code, off, r, Curve.neg(q));
             if (s == 1) next = Curve.add(r, Curve.neg(q));
-            assertEq(at, 1 + HubMillerPlan.linesSize(s));
-            assertTrue(Curve.eq(_at(code, at), next));
-            total += (at - 1) / HubMillerPlan.LINE;
+            assertEq(off, 1 + HubMillerPlan.linesSize(s));
+            assertTrue(Curve.eq(_at(code, off), next));
+            total += (off - 1) / HubMillerPlan.LINE;
             base = next;
         }
         assertEq(total, 207);
@@ -85,12 +85,12 @@ contract HubG2LinesTest is Test {
         assertTrue(Curve.eq(base, Curve.mul(Curve.mul(q, 0, m), 0, x)));
     }
 
-    function _step(bytes memory code, uint256 at, Pt memory a, Pt memory b) internal view returns (uint256) {
-        Pt memory l = _at(code, at);
+    function _step(bytes memory code, uint256 off, Pt memory a, Pt memory b) internal view returns (uint256) {
+        Pt memory l = _at(code, off);
         assertTrue(_on(l, a) && _on(l, b));
         Pt memory c = Curve.eq(a, b) ? Curve.double(a) : Curve.add(a, b);
         assertTrue(_on(l, Curve.neg(c)));
-        return at + HubMillerPlan.LINE;
+        return off + HubMillerPlan.LINE;
     }
 
     function test_buildStages() public {
@@ -232,18 +232,18 @@ contract HubG2LinesTest is Test {
     function test_everyLineMatters() public {
         (Pt[] memory ps, address[] memory ls) = _two();
         for (uint256 s = 0; s < 6; s++) {
-            address at = ls[s];
-            bytes memory code = at.code;
+            address addr = ls[s];
+            bytes memory code = addr.code;
             uint256 n = HubMillerPlan.linesSize(s % 3) / HubMillerPlan.LINE;
             for (uint256 i = 0; i < n; i++) {
                 // the low byte of w, or of u
                 uint256 k = i * HubMillerPlan.LINE + (i & 1 == 0 ? 96 : 192);
                 code[k] ^= 0x01;
-                vm.etch(at, code);
+                vm.etch(addr, code);
                 assertFalse(this._pairing(ps, ls));
                 code[k] ^= 0x01;
             }
-            vm.etch(at, code);
+            vm.etch(addr, code);
         }
         assertTrue(this._pairing(ps, ls));
     }

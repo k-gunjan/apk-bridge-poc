@@ -38,7 +38,7 @@ library HubMsm {
 
     /// @dev Per point: where its table is, and what the two halves of its scalar need.
     struct Term {
-        uint256 at; // two slots (prefix and Z), then per odd multiple: x, y and either BETA x or the Z ratio
+        uint256 ptr; // two slots (prefix and Z), then per odd multiple: x, y and either BETA x or the Z ratio
         uint256 size; // odd multiples in the table, a power of two; 0 for a term that is zero
         uint256 w; // window
         int256[4] k; // the halves of the first sum's scalar, then of the second's
@@ -169,7 +169,7 @@ library HubMsm {
         uint256 w = t.w;
         // a node without its link and digit: the entry for d is number (d - 1) / 2, of three slots, after the table's
         // first two
-        uint256 v = ((t.at + 2 * ST) << 2) | (k < 0 ? 2 | phi : phi);
+        uint256 v = ((t.ptr + 2 * ST) << 2) | (k < 0 ? 2 | phi : phi);
         assembly ("memory-safe") {
             let node := mload(0x40)
             let top := sub(w, 1)
@@ -198,14 +198,14 @@ library HubMsm {
         return n;
     }
 
-    /// @dev (X, Y, Z) += the table entry at `at`, or its image under phi, or its negative, with the cases the formulas do
+    /// @dev (X, Y, Z) += the table entry at `ptr`, or its image under phi, or its negative, with the cases the formulas do
     /// not cover: the sum so far is the identity, or the same point, or its negative.
-    function _add(uint256 at, uint256 phi, uint256 neg) private pure {
+    function _add(uint256 ptr, uint256 phi, uint256 neg) private pure {
         if (phi != 0) {
-            HubKernel767.copy(HubKernel767.QX, at + 2 * ST, 1);
-            HubKernel767.copy(HubKernel767.QY, at + ST, 1);
+            HubKernel767.copy(HubKernel767.QX, ptr + 2 * ST, 1);
+            HubKernel767.copy(HubKernel767.QY, ptr + ST, 1);
         } else {
-            HubKernel767.copy(HubKernel767.QX, at, 2);
+            HubKernel767.copy(HubKernel767.QX, ptr, 2);
         }
         if (neg != 0) HubKernel767.negQY();
         if (HubKernel767.isZero(HubKernel767.Z)) {
@@ -235,10 +235,10 @@ library HubMsm {
             Term memory t = ts[j];
             _window(t);
             if (t.size == 0) continue;
-            t.at = HubKernel767.alloc(2 + 3 * t.size);
+            t.ptr = HubKernel767.alloc(2 + 3 * t.size);
             _multiples(t, ps[j]);
-            HubKernel767.copy(t.at, SCALE, 1);
-            HubKernel767.mul4(SCALE, SCALE, t.at + ST);
+            HubKernel767.copy(t.ptr, SCALE, 1);
+            HubKernel767.mul4(SCALE, SCALE, t.ptr + ST);
         }
         // Backwards: multiply entry i of table j by what is missing, the Z's of the other tables and the later ratios.
         HubKernel767.storeUint(SUFFIX, 1);
@@ -246,10 +246,10 @@ library HubMsm {
         for (uint256 j = ps.length; j > 0; j--) {
             Term memory t = ts[j - 1];
             if (t.size == 0) continue;
-            HubKernel767.mul4(SCALE, t.at, SUFFIX);
-            HubKernel767.mul4(SUFFIX, SUFFIX, t.at + ST);
+            HubKernel767.mul4(SCALE, t.ptr, SUFFIX);
+            HubKernel767.mul4(SUFFIX, SUFFIX, t.ptr + ST);
             for (uint256 i = t.size; i > 0; i--) {
-                uint256 e = t.at + (3 * i - 1) * ST;
+                uint256 e = t.ptr + (3 * i - 1) * ST;
                 HubKernel767.copy(HubKernel767.QX, e, 2);
                 HubKernel767.scaleQ();
                 HubKernel767.copy(e, HubKernel767.QX, 2);
@@ -263,8 +263,8 @@ library HubMsm {
 
     /// @dev The odd multiples of p with their Z ratios, and their last Z in slot 1 of the table.
     function _multiples(Term memory t, Pt memory p) private pure {
-        uint256 z = t.at + ST;
-        uint256 e = t.at + 2 * ST;
+        uint256 z = t.ptr + ST;
+        uint256 e = t.ptr + 2 * ST;
         HubKernel767.storeUint(z, 1);
         if (t.size == 1) {
             HubKernel767.store(e, p.x);

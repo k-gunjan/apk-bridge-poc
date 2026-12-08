@@ -15,13 +15,13 @@ library Pairing {
     uint256 private constant P_SLOTS = 4;
 
     /// @dev `n` pairs: the P's from `p`, and for each pair a buffer of `size` bytes from `buf` with its current stage's
-    /// lines. `at` is the offset of the next line in the buffers.
+    /// lines. `off` is the offset of the next line in the buffers.
     struct Loop {
         uint256 n;
         uint256 p;
         uint256 buf;
         uint256 size;
-        uint256 at;
+        uint256 off;
         uint256 seed;
         uint256 f;
         address[] lines;
@@ -81,14 +81,14 @@ library Pairing {
 
     /// @dev F times the next line of every pair.
     function _lines(Loop memory s) private view {
-        uint256 l = s.buf + s.at;
+        uint256 l = s.buf + s.off;
         uint256 p = s.p;
         for (uint256 j = s.n; j > 0; j--) {
             Kernel767.fq6Line(l, p);
             l += s.size;
             p += P_SLOTS * Kernel767.STRIDE;
         }
-        s.at += MillerPlan.LINE;
+        s.off += MillerPlan.LINE;
     }
 
     /// @dev Reads a stage's lines of every pair into the buffers.
@@ -104,7 +104,7 @@ library Pairing {
                 extcodecopy(a, to, 1, sub(size, 193))
             }
         }
-        s.at = 0;
+        s.off = 0;
     }
 
     /// @dev Memory for the loop, the P's with their squares, and F = 1.
@@ -115,12 +115,12 @@ library Pairing {
         s.f = Fq6Slots.create();
         s.p = Fq6Slots.alloc(s.n * P_SLOTS);
         for (uint256 j = 0; j < s.n; j++) {
-            uint256 at = s.p + j * P_SLOTS * Kernel767.STRIDE;
+            uint256 ptr = s.p + j * P_SLOTS * Kernel767.STRIDE;
             (Fq memory x, Fq memory y) = (ps[j].x, ps[j].y);
-            Kernel767.store(at, x);
-            Kernel767.store(at + Kernel767.STRIDE, y);
-            Kernel767.store(at + 2 * Kernel767.STRIDE, Fq767.square(x));
-            Kernel767.store(at + 3 * Kernel767.STRIDE, Fq767.square(y));
+            Kernel767.store(ptr, x);
+            Kernel767.store(ptr + Kernel767.STRIDE, y);
+            Kernel767.store(ptr + 2 * Kernel767.STRIDE, Fq767.square(x));
+            Kernel767.store(ptr + 3 * Kernel767.STRIDE, Fq767.square(y));
         }
         for (uint256 i = 0; i < 6; i++) {
             Kernel767.storeUint(Kernel767.F0 + i * Kernel767.STRIDE, i == 0 ? 1 : 0);

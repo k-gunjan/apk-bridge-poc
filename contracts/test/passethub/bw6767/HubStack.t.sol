@@ -28,9 +28,9 @@ contract HubStackTest is Test {
         return vm.parseJsonString(vm.readFile(string.concat("out/", n, ".sol/", n, ".json")), ".bytecode.object");
     }
 
-    function _link(string memory code, string memory lib, address at) internal pure returns (string memory) {
+    function _link(string memory code, string memory lib, address addr) internal pure returns (string memory) {
         string memory mark = string.concat("__$", _cut(vm.toString(keccak256(bytes(lib))), 34), "$__");
-        return vm.replace(code, mark, _cut(vm.toLowercase(vm.toString(at)), 40));
+        return vm.replace(code, mark, _cut(vm.toLowercase(vm.toString(addr)), 40));
     }
 
     /// @dev n characters after "0x"
@@ -42,11 +42,11 @@ contract HubStackTest is Test {
         return string(o);
     }
 
-    function _create(bytes memory init) internal returns (address at) {
+    function _create(bytes memory init) internal returns (address addr) {
         assembly ("memory-safe") {
-            at := create(0, add(init, 0x20), mload(init))
+            addr := create(0, add(init, 0x20), mload(init))
         }
-        require(at != address(0), "create");
+        require(addr != address(0), "create");
     }
 
     function _lines(string memory name) internal returns (ILines l) {
