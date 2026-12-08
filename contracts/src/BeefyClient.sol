@@ -67,10 +67,12 @@ contract BeefyClient is IBeefyClient {
                 return;
             }
         }
-        if (!apkVerifier.registerKeysetCommitment(newKeysetCommitment)) revert InvalidKeysetCommitment();
         setId = newSetId;
         keysetSize = ApkProofLib.keysetSize(newKeysetCommitment);
         keysetCommitmentHash = hash;
+        if (!apkVerifier.registerKeysetCommitment(newKeysetCommitment)) revert InvalidKeysetCommitment();
+        // `apkVerifier` is immutable and trusted, and only the owner calls this, so the call cannot reenter in this PoC.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit KeysetCommitmentSet(newSetId);
     }
 
@@ -145,7 +147,11 @@ contract BeefyClient is IBeefyClient {
             revert InvalidCommitment();
         }
         mmrRoot = bytes32(c[4:36]);
+        // Four bytes, so the value fits in 32 bits.
+        // forge-lint: disable-next-line(unsafe-typecast)
         blockNumber = uint32(_le(c[36:40]));
+        // Eight bytes, so the value fits in 64 bits.
+        // forge-lint: disable-next-line(unsafe-typecast)
         commitmentSetId = uint64(_le(c[40:48]));
     }
 

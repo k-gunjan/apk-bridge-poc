@@ -46,6 +46,8 @@ library TranscriptLib {
 
     /// @dev `write_bytes`.
     function write(Transcript memory t, bytes memory b) internal pure {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(t.pending + b.length < 0x80000000, "Transcript: too long");
         _copyWords(_reserve(t, b.length), b);
         t.pending += b.length;
@@ -88,14 +90,22 @@ library TranscriptLib {
 
     /// @dev `read_u128`: the first 16 bytes, big-endian.
     function readU128(bytes32 seed) internal pure returns (uint128) {
+        // Same width (16 bytes to 128 bits): nothing is lost.
+        // forge-lint: disable-next-line(unsafe-typecast)
         return uint128(bytes16(counter_(seed, 0)));
     }
 
     /// @dev `rng.gen::<u128>()` on a reader: two little-endian u64 draws, the second one the high half.
     function readRngU128(bytes32 seed) internal pure returns (uint128) {
         bytes32 b = counter_(seed, 0);
+        // Same width (8 bytes to 64 bits): nothing is lost.
+        // forge-lint: disable-next-line(unsafe-typecast)
         uint256 x = _le64(uint64(bytes8(b)));
+        // Same width (8 bytes to 64 bits): nothing is lost.
+        // forge-lint: disable-next-line(unsafe-typecast)
         uint256 y = _le64(uint64(bytes8(b << 64)));
+        // x and y are below 2^64, so the value fits in 128 bits.
+        // forge-lint: disable-next-line(unsafe-typecast)
         return uint128((y << 64) | x);
     }
 

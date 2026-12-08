@@ -77,7 +77,11 @@ library ApkProofLib {
     /// @dev The two u64 at bytes 384..399: the last 16 bytes of the word at 368.
     function _sizes(bytes memory b) private pure returns (uint64 domainSize, uint64 size) {
         uint256 w = Codec.wordAt(b, 368);
+        // Intended truncation: the u64 field is bits 64..127 of the word.
+        // forge-lint: disable-next-line(unsafe-typecast)
         domainSize = uint64(w >> 64);
+        // Intended truncation: the u64 field is the low 64 bits of the word.
+        // forge-lint: disable-next-line(unsafe-typecast)
         size = uint64(w);
     }
 }

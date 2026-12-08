@@ -15,8 +15,8 @@ struct Fr {
 library Fr381 {
     using Math for uint256;
 
-    uint internal constant R_HI = 0x1a0111ea397fe69a4b1ba7b6434bacd7;
-    uint internal constant R_LO = 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab;
+    uint256 internal constant R_HI = 0x1a0111ea397fe69a4b1ba7b6434bacd7;
+    uint256 internal constant R_LO = 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab;
 
     function r() internal pure returns (Fr memory) {
         return Fr(R_HI, R_LO);
@@ -111,6 +111,8 @@ library Fr381 {
             mstore8(add(q, 0xc0), 1)
             mstore(add(q, 0xc1), R_HI)
             mstore(add(q, 0xe1), R_LO)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(staticcall(gas(), 0x05, q, 0x101, z, 0x40)) { revert(0, 0) }
         }
     }
@@ -127,6 +129,8 @@ library Fr381 {
 
     /// @dev a^(r-2). Reverts on zero.
     function inverse(Fr memory x) internal view returns (Fr memory) {
+        // Inverting zero is a bug in the caller's input; abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(!isZero(x), "Fr381: inverse of zero");
         return _fromWords(
             ModExp.modexp(abi.encodePacked(x.hi, x.lo), abi.encodePacked(R_HI, R_LO - 2), abi.encodePacked(R_HI, R_LO))
@@ -183,6 +187,8 @@ library Fr381 {
     function fromBe48At(bytes memory b, uint256 off) internal pure returns (Fr memory z) {
         (uint256 hi, uint256 lo) = Codec.be48At(b, off);
         z = Fr(hi, lo);
+        // A non-canonical scalar is invalid input; abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(isReduced(z), "Fr381: not reduced");
     }
 

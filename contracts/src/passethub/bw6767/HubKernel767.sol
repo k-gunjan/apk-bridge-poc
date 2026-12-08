@@ -40,6 +40,8 @@ library HubKernel767 {
         assembly ("memory-safe") {
             free := mload(0x40)
         }
+        // Guards the fixed workspace against memory already in use; a violation is a bug, abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(free <= BASE, "HubKernel767: workspace in use");
         assembly ("memory-safe") {
             mstore(0x40, 0x4f40)

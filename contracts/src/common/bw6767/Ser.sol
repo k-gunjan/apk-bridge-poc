@@ -42,6 +42,8 @@ library ArkSerialize {
         uint256 limbs = (k + 63) / 64;
         return
             abi.encodePacked(
+                // Intended rounding up to whole limbs; limbs and the padding are far below 2^64.
+                // forge-lint: disable-next-line(divide-before-multiply,unsafe-typecast)
                 u64le(uint64(limbs)), mask, new bytes(limbs * 8 - mask.length), u64le(uint64(limbs * 64 - k))
             );
     }

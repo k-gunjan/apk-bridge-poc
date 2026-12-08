@@ -193,7 +193,11 @@ library Fq767 {
             mm := mulmod(x0, y1, not(0))
             r0 := add(r0, lo)
             mm := add(sub(sub(mm, lo), lt(mm, lo)), lt(r0, lo))
+            // Yul `let` without a value is zero: the column sums start at zero by design.
+            // forge-lint: disable-next-line(uninitialized-local)
             r1 := add(r1, mm)
+            // Yul `let` without a value is zero: the column sums start at zero by design.
+            // forge-lint: disable-next-line(uninitialized-local)
             r2 := add(r2, lt(r1, mm))
             lo := mul(x1, y0)
             mm := mulmod(x1, y0, not(0))
@@ -258,6 +262,8 @@ library Fq767 {
             mstore(add(q, 0x121), P_A)
             mstore(add(q, 0x141), P_B)
             mstore(add(q, 0x161), P_C)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(staticcall(gas(), 0x05, q, 0x181, z, 0x60)) { revert(0, 0) }
         }
     }
@@ -754,6 +760,8 @@ library Fq767 {
             mstore(add(q, 0x121), P_A)
             mstore(add(q, 0x141), P_B)
             mstore(add(q, 0x161), P_C)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(staticcall(gas(), 0x05, q, 0x181, z, 0x60)) { revert(0, 0) }
         }
     }
@@ -771,6 +779,8 @@ library Fq767 {
             mstore(add(q, 0xc1), P_A)
             mstore(add(q, 0xe1), P_B)
             mstore(add(q, 0x101), P_C)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(staticcall(gas(), 0x05, q, 0x121, z, 0x60)) { revert(0, 0) }
         }
     }
@@ -781,6 +791,8 @@ library Fq767 {
 
     /// @dev a^(p-2). Reverts on zero.
     function inverse(Fq memory x) internal view returns (Fq memory) {
+        // Inverting zero is a bug in the caller's input; abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(!isZero(x), "Fq767: inverse of zero");
         return
             _fromWords(ModExp.modexp(abi.encodePacked(x.a, x.b, x.c), abi.encodePacked(P_A, P_B, P_C - 2), _pBytes()));

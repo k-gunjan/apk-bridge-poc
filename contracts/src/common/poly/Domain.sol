@@ -73,6 +73,8 @@ library DomainLib {
 
     /// @dev omega = 2^((r - 1) / n), n a divisor of r - 1.
     function make(uint256 n) internal view returns (Domain memory d) {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(n != 0 && n < (1 << 64), "Domain: size");
         (uint256 qhi, uint256 qlo) = _rMinus1DivBy(n);
         bytes memory out = ModExp.modexp(
@@ -152,6 +154,8 @@ library DomainLib {
         uint256 q1 = t / n;
         t = ((t % n) << 128) | (lo & type(uint128).max);
         uint256 q0 = t / n;
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(t % n == 0, "Domain: n does not divide r-1");
         qlo = (q1 << 128) | q0;
     }

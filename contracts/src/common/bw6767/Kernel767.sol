@@ -41,6 +41,8 @@ library Kernel767 {
         assembly ("memory-safe") {
             free := mload(0x40)
         }
+        // Guards the fixed workspace against memory already in use; a violation is a bug, abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(free <= BASE, "Kernel767: workspace in use");
         bool ok;
         assembly ("memory-safe") {
@@ -69,6 +71,8 @@ library Kernel767 {
             ok := and(ok, eq(returndatasize(), 0x60))
             ok := and(ok, eq(mload(0x2300), 9))
         }
+        // Without a working modexp precompile nothing can be verified; abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(ok, "Kernel767: no modexp");
     }
 
@@ -277,6 +281,8 @@ library Kernel767 {
             l2 := sub(mul(sub(mload(0x3550), mload(0x35d0)), 0x2), mul(mload(0x3250), 0x40))
             l3 := sub(mul(sub(mload(0x3538), mload(0x35b8)), 0x2), mul(mload(0x3238), 0x40))
             red(0x2340, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -406,6 +412,8 @@ library Kernel767 {
             l2 := sub(sub(mload(0x3550), mload(0x35d0)), mload(0x2350))
             l3 := sub(sub(mload(0x3538), mload(0x35b8)), mload(0x2338))
             red(0x32c0, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -592,6 +600,8 @@ library Kernel767 {
             l2 := mul(sub(sub(mload(0x3650), mload(0x3150)), mload(0x3350)), 0x2)
             l3 := mul(sub(sub(mload(0x3638), mload(0x3138)), mload(0x3338)), 0x2)
             red(0x23c0, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -1060,6 +1070,8 @@ library Kernel767 {
             l2 := sub(sub(sub(sub(sub(sub(add(add(mload(0x3650), mload(0x37d0)), mload(0x38d0)), mload(0x3150)), mload(0x33d0)), mload(0x31d0)), mload(0x3350)), mload(0x3250)), mload(0x32d0))
             l3 := sub(sub(sub(sub(sub(sub(add(add(mload(0x3638), mload(0x37b8)), mload(0x38b8)), mload(0x3138)), mload(0x33b8)), mload(0x31b8)), mload(0x3338)), mload(0x3238)), mload(0x32b8))
             red(0x27c0, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -1511,6 +1523,8 @@ library Kernel767 {
             l2 := add(sub(mload(0x3750), mload(0x4950)), mul(add(add(add(add(mload(0x3cd0), mload(0x3f50)), mload(0x41d0)), mload(0x4450)), mload(0x46d0)), 0x3))
             l3 := add(sub(mload(0x3738), mload(0x4938)), mul(add(add(add(add(mload(0x3cb8), mload(0x3f38)), mload(0x41b8)), mload(0x4438)), mload(0x46b8)), 0x3))
             red(0x2540, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -1735,6 +1749,8 @@ library Kernel767 {
             l2 := add(sub(sub(sub(sub(add(mload(0x38d0), mload(0x3b50)), mload(0x35d0)), mload(0x3350)), mload(0x3550)), mload(0x33d0)), mul(mload(0x27d0), 0x4))
             l3 := add(sub(sub(sub(sub(add(mload(0x38b8), mload(0x3b38)), mload(0x35b8)), mload(0x3338)), mload(0x3538)), mload(0x33b8)), mul(mload(0x27b8), 0x4))
             red(0x27c0, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -1834,6 +1850,8 @@ library Kernel767 {
             l2 := add(mul(mload(0x27d0), 0x2), mul(sub(sub(mload(0x34d0), mload(0x31d0)), mload(0x3350)), 0x3))
             l3 := add(mul(mload(0x27b8), 0x2), mul(sub(sub(mload(0x34b8), mload(0x31b8)), mload(0x3338)), 0x3))
             red(0x27c0, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -2033,6 +2051,8 @@ library Kernel767 {
             l2 := sub(0, mload(0x32d0))
             l3 := sub(0, mload(0x32b8))
             red(0x30c0, l0, l1, l2, l3)
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -2159,6 +2179,8 @@ library Kernel767 {
             let ok := 1
             mcopy(0x2060, x, 0x60)
             ok := and(ok, staticcall(gas(), 5, 0x2000, 0x121, d, 0x60))
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -2179,6 +2201,8 @@ library Kernel767 {
             mstore(0x2080, s)
             mstore(0x2060, add(add(mload(x), mload(y)), or(c, lt(s, k))))
             ok := and(ok, staticcall(gas(), 5, 0x2000, 0x121, d, 0x60))
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }
@@ -2207,6 +2231,8 @@ library Kernel767 {
             mstore(0x2080, s)
             mstore(0x2060, add(sub(add(mload(x), mload(0x21a0)), mload(y)), h))
             ok := and(ok, staticcall(gas(), 5, 0x2000, 0x121, d, 0x60))
+            // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if iszero(ok) { revert(0, 0) }
         }
     }

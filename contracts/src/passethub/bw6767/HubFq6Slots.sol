@@ -9,14 +9,14 @@ import "./HubKernel767.sol";
 /// @dev Fq6 values kept as six consecutive kernel slots, named by the address of the first. Every function that computes
 /// goes through the kernel's F (and G), so F and G do not survive it.
 library HubFq6Slots {
-    function mul(uint256 d, uint256 x, uint256 y) internal view {
+    function mul(uint256 d, uint256 x, uint256 y) internal pure {
         HubKernel767.copy(HubKernel767.F0, x, 6);
         times(y);
         copy6(d, HubKernel767.F0);
     }
 
     /// @dev F = F y. The kernel's product is doubled, so one factor is halved.
-    function times(uint256 y) internal view {
+    function times(uint256 y) internal pure {
         HubKernel767.copy(HubKernel767.G0, y, 6);
         HubKernel767.halve(HubKernel767.G0, 6);
         HubKernel767.fq6Mul();

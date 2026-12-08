@@ -12,6 +12,8 @@ library Codec {
 
     /// @dev `be48` of the 48 bytes at `off`, read in place.
     function be48At(bytes memory b, uint256 off) internal pure returns (uint256 hi, uint256 lo) {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(off + 48 <= b.length, "Codec: out of range");
         assembly ("memory-safe") {
             let p := add(add(b, 32), off)
@@ -30,7 +32,11 @@ library Codec {
 
     /// @dev Inverse of `be48`; `hi` must fit in 128 bits.
     function toBe48(uint256 hi, uint256 lo) internal pure returns (bytes memory) {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(hi >> 128 == 0, "Codec: hi");
+        // `hi` is checked above to fit in 128 bits.
+        // forge-lint: disable-next-line(unsafe-typecast)
         return abi.encodePacked(uint128(hi), lo);
     }
 }

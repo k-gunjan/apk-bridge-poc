@@ -14,18 +14,18 @@ import "../../fixtures/CurveFixtures.sol";
 contract HubKernelHarness {
     uint256 constant ST = HubKernel767.STRIDE;
 
-    function enterTwice() external view {
+    function enterTwice() external pure {
         HubKernel767.enter();
         HubKernel767.enter();
     }
 
-    function enterLate() external view {
+    function enterLate() external pure {
         bytes memory b = new bytes(HubKernel767.BASE);
         b[0] = 0x01;
         HubKernel767.enter();
     }
 
-    function enter() external view {
+    function enter() external pure {
         HubKernel767.enter();
     }
 
@@ -58,26 +58,26 @@ contract HubKernelHarness {
         return (sq, HubFq6Slots.read(HubKernel767.F0));
     }
 
-    function zero(Fq memory x) external view returns (bool) {
+    function zero(Fq memory x) external pure returns (bool) {
         HubKernel767.enter();
         HubKernel767.store(HubKernel767.X, x);
         return HubKernel767.isZero(HubKernel767.X);
     }
 
-    function load(Fq memory x) external view returns (Fq memory) {
+    function load(Fq memory x) external pure returns (Fq memory) {
         HubKernel767.enter();
         HubKernel767.store(HubKernel767.X, x);
         return HubKernel767.load(HubKernel767.X);
     }
 
-    function halve(Fq memory x) external view returns (Fq memory) {
+    function halve(Fq memory x) external pure returns (Fq memory) {
         HubKernel767.enter();
         HubKernel767.store(HubKernel767.X, x);
         HubKernel767.halve(HubKernel767.X, 1);
         return HubKernel767.load(HubKernel767.X);
     }
 
-    function fq6(uint256 op, Fq6 memory f, Fq6 memory g) external view returns (Fq6 memory) {
+    function fq6(uint256 op, Fq6 memory f, Fq6 memory g) external pure returns (Fq6 memory) {
         HubKernel767.enter();
         HubFq6Slots.write(HubKernel767.F0, f);
         HubFq6Slots.write(HubKernel767.G0, g);
@@ -109,7 +109,7 @@ contract HubKernelHarness {
     }
 
     /// The new R, L0, L2, L3 of g2Double (b = false) or g2Add.
-    function g2(bool b, Fq[3] memory r, Fq[2] memory q) external view returns (Fq[6] memory o) {
+    function g2(bool b, Fq[3] memory r, Fq[2] memory q) external pure returns (Fq[6] memory o) {
         HubKernel767.enter();
         for (uint256 i = 0; i < 3; i++) {
             HubKernel767.store(HubKernel767.RX + i * ST, r[i]);
@@ -126,7 +126,7 @@ contract HubKernelHarness {
     }
 
     /// H and s of the mixed addition, from raw (QX, QY).
-    function jac(Fq[3] memory p, Fq[2] memory q) external view returns (Fq memory, Fq memory) {
+    function jac(Fq[3] memory p, Fq[2] memory q) external pure returns (Fq memory, Fq memory) {
         HubKernel767.enter();
         for (uint256 i = 0; i < 3; i++) {
             HubKernel767.store(HubKernel767.X + i * ST, p[i]);

@@ -48,6 +48,8 @@ library HubMsm {
     /// curve, and the scalars are below r. Reverts if a p_i has a small order (it is not in G1 then).
     /// One call for both, so that they share the tables and the inversion.
     function msm2(Pt[] memory ps, Fr[] memory a, Fr[] memory b) public view returns (Pt memory, Pt memory) {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(ps.length == a.length && ps.length == b.length, "HubMsm: length");
         HubKernel767.enter();
         Term[] memory ts = new Term[](ps.length);
@@ -56,6 +58,8 @@ library HubMsm {
             (ts[j].k[0], ts[j].k[1]) = split(a[j]);
             (ts[j].k[2], ts[j].k[3]) = split(b[j]);
         }
+        // A point of small order is not in G1: invalid input, abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(_tables(ps, ts), "HubMsm: low order");
         _ladder(ts, 0);
         Jac memory s = _sum();
@@ -64,7 +68,7 @@ library HubMsm {
     }
 
     /// @dev The sum on the curve itself: the common Z is 8 SCALE.
-    function _sum() private view returns (Jac memory) {
+    function _sum() private pure returns (Jac memory) {
         HubKernel767.mul4(HubKernel767.Z, HubKernel767.Z, SCALE);
         Fq memory z = Fq767.double(HubKernel767.load(HubKernel767.Z));
         return Jac(HubKernel767.load(HubKernel767.X), HubKernel767.load(HubKernel767.Y), z);
@@ -84,12 +88,14 @@ library HubMsm {
 
     /// @dev True if p, a point of G1's curve y^2 = x^3 + 1, is in G1. The identity is.
     /// Checks A P - B phi(P) = 0. Applying A - B phi^2 to it gives (A^2 + A B + B^2) P = r P = 0, as 1 + phi + phi^2 = 0.
-    function isTorsion(Pt memory p) public view returns (bool) {
+    function isTorsion(Pt memory p) public pure returns (bool) {
         if (Curve.isInfinity(p)) return true;
         HubKernel767.enter();
         Pt[] memory ps = new Pt[](1);
         Term[] memory ts = new Term[](1);
         ps[0] = p;
+        // A and B are below 2^192, so they and -B fit in int256.
+        // forge-lint: disable-next-line(unsafe-typecast)
         (ts[0].k[0], ts[0].k[1]) = (int256(A), -int256(B));
         if (!_tables(ps, ts)) return false;
         _ladder(ts, 0);
@@ -102,7 +108,11 @@ library HubMsm {
             uint256 c1 = _mulShift(k, GA);
             uint256 c2 = _mulShift(k, GB);
             // The results are small, so arithmetic mod 2^256 is enough.
+            // GLV: |k1| is below about 2^192, so the wrapped value is the signed result.
+            // forge-lint: disable-next-line(unsafe-typecast)
             k1 = int256(k.lo - c1 * A - c2 * (A + B));
+            // GLV: |k2| is below about 2^192, so the wrapped value is the signed result.
+            // forge-lint: disable-next-line(unsafe-typecast)
             k2 = int256(c1 * B - c2 * A);
         }
     }
@@ -121,7 +131,7 @@ library HubMsm {
     }
 
     /// @dev (X, Y, Z) = the sum of k[c] P + k[c + 1] phi(P), on the curve scaled by 8 SCALE.
-    function _ladder(Term[] memory ts, uint256 c) private view {
+    function _ladder(Term[] memory ts, uint256 c) private pure {
         // Per bit position, a list of the additions there.
         uint256[] memory heads = new uint256[](258);
         uint256 n = 0;
@@ -190,7 +200,7 @@ library HubMsm {
 
     /// @dev (X, Y, Z) += the table entry at `at`, or its image under phi, or its negative, with the cases the formulas do
     /// not cover: the sum so far is the identity, or the same point, or its negative.
-    function _add(uint256 at, uint256 phi, uint256 neg) private view {
+    function _add(uint256 at, uint256 phi, uint256 neg) private pure {
         if (phi != 0) {
             HubKernel767.copy(HubKernel767.QX, at + 2 * ST, 1);
             HubKernel767.copy(HubKernel767.QY, at + ST, 1);
@@ -217,7 +227,7 @@ library HubMsm {
 
     /// @dev Builds the tables, in the form `jacAddBegin` takes, all scaled to the common Z = 8 SCALE.
     /// False if a table has a point that is the identity; the tables are then meaningless.
-    function _tables(Pt[] memory ps, Term[] memory ts) private view returns (bool) {
+    function _tables(Pt[] memory ps, Term[] memory ts) private pure returns (bool) {
         // Every table by itself, with the ratio of consecutive Z's next to each entry (in quarters). Entry i's Z is the
         // product of the ratios up to i. prefix_j = 4^j Z_0 .. Z_(j-1).
         HubKernel767.storeUint(SCALE, 1);
@@ -252,7 +262,7 @@ library HubMsm {
     }
 
     /// @dev The odd multiples of p with their Z ratios, and their last Z in slot 1 of the table.
-    function _multiples(Term memory t, Pt memory p) private view {
+    function _multiples(Term memory t, Pt memory p) private pure {
         uint256 z = t.at + ST;
         uint256 e = t.at + 2 * ST;
         HubKernel767.storeUint(z, 1);
@@ -297,6 +307,8 @@ library HubMsm {
 
     function _abs(int256 k) private pure returns (uint256) {
         unchecked {
+            // k comes from the GLV split, |k| < 2^192, so k is never type(int256).min.
+            // forge-lint: disable-next-line(unsafe-typecast)
             return k < 0 ? uint256(-k) : uint256(k);
         }
     }

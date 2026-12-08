@@ -47,6 +47,8 @@ library Msm {
     /// curve, and the scalars are below r. Reverts if a p_i has a small order (it is not in G1 then).
     /// One call for both, so that they share the tables and the inversion.
     function msm2(Pt[] memory ps, Fr[] memory a, Fr[] memory b) public view returns (Pt memory, Pt memory) {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(ps.length == a.length && ps.length == b.length, "Msm: length");
         Kernel767.enter();
         Term[] memory ts = new Term[](ps.length);
@@ -55,6 +57,8 @@ library Msm {
             (ts[j].k[0], ts[j].k[1]) = split(a[j]);
             (ts[j].k[2], ts[j].k[3]) = split(b[j]);
         }
+        // A point of small order is not in G1: invalid input, abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(_tables(ps, ts), "Msm: low order");
         _ladder(ts, 0);
         Jac memory s = _sum();
@@ -89,6 +93,8 @@ library Msm {
         Pt[] memory ps = new Pt[](1);
         Term[] memory ts = new Term[](1);
         ps[0] = p;
+        // A and B are below 2^192, so they and -B fit in int256.
+        // forge-lint: disable-next-line(unsafe-typecast)
         (ts[0].k[0], ts[0].k[1]) = (int256(A), -int256(B));
         if (!_tables(ps, ts)) return false;
         _ladder(ts, 0);
@@ -101,7 +107,11 @@ library Msm {
             uint256 c1 = _mulShift(k, GA);
             uint256 c2 = _mulShift(k, GB);
             // The results are small, so arithmetic mod 2^256 is enough.
+            // GLV: |k1| is below about 2^192, so the wrapped value is the signed result.
+            // forge-lint: disable-next-line(unsafe-typecast)
             k1 = int256(k.lo - c1 * A - c2 * (A + B));
+            // GLV: |k2| is below about 2^192, so the wrapped value is the signed result.
+            // forge-lint: disable-next-line(unsafe-typecast)
             k2 = int256(c1 * B - c2 * A);
         }
     }
@@ -296,6 +306,8 @@ library Msm {
 
     function _abs(int256 k) private pure returns (uint256) {
         unchecked {
+            // k comes from the GLV split, |k| < 2^192, so k is never type(int256).min.
+            // forge-lint: disable-next-line(unsafe-typecast)
             return k < 0 ? uint256(-k) : uint256(k);
         }
     }

@@ -115,7 +115,7 @@ contract HubMontTest is Test {
     }
 
     /// Operands the product overwrites.
-    function test_aliases() public view {
+    function test_aliases() public pure {
         Fq memory x = Fq(1, 2, 3);
         Fq memory y = Fq(4, 5, 6);
         Fq memory z = Fq767.zero();

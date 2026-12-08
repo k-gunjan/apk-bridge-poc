@@ -89,7 +89,7 @@ library HubFinalExp {
     }
 
     /// @dev x = x^3, for x in the cyclotomic subgroup.
-    function _cube(uint256 x) private view {
+    function _cube(uint256 x) private pure {
         HubKernel767.copy(HubKernel767.F0, x, 6);
         HubKernel767.fq6CyclotomicSquare();
         HubFq6Slots.times(x);
@@ -97,13 +97,13 @@ library HubFinalExp {
     }
 
     /// @dev d = f^x with x = -|x|, for f in the cyclotomic subgroup.
-    function _expX(uint256 d, uint256 f) private view {
+    function _expX(uint256 d, uint256 f) private pure {
         _pow(d, f, X);
         HubFq6Slots.conj(d, d);
     }
 
     /// @dev d = f^(x - 1). d may be f.
-    function _expXm1(uint256 d, uint256 f) private view {
+    function _expXm1(uint256 d, uint256 f) private pure {
         uint256 m0 = HubFq6Slots.mark();
         uint256 t = HubFq6Slots.create();
         HubFq6Slots.conj(t, f);
@@ -113,13 +113,13 @@ library HubFinalExp {
     }
 
     /// @dev d = f^(x + 1). d must not be f.
-    function _expXp1(uint256 d, uint256 f) private view {
+    function _expXp1(uint256 d, uint256 f) private pure {
         _expX(d, f);
         HubFq6Slots.mul(d, d, f);
     }
 
     /// @dev d = f^e by square-and-multiply, e > 0, for f in the cyclotomic subgroup. d may be f.
-    function _pow(uint256 d, uint256 f, uint256 e) private view {
+    function _pow(uint256 d, uint256 f, uint256 e) private pure {
         uint256 n = 0;
         for (uint256 t = e; t != 0; t >>= 1) {
             n++;

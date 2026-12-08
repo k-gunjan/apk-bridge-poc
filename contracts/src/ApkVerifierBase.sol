@@ -65,6 +65,8 @@ abstract contract ApkVerifierBase is IApkVerifier {
         (bool ok, Keyset memory k) = Apk.tryDecodeKeyset(keysetCommitment);
         if (!ok) return false;
         keysets[hash] = k;
+        // Only our own libraries are called above (no external contract), so no reentrancy can reorder this event.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit KeysetCommitmentRegistered(hash);
         return true;
     }

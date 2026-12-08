@@ -30,12 +30,16 @@ library Pairing {
     /// @dev True iff prod e(p_i, q_i) == 1, where lines[3 i .. 3 i + 2] are the data contracts of q_i, from `G2Lines`.
     /// The caller answers for those addresses: only their code's size is checked here.
     function pairingCheck(Pt[] memory ps, address[] memory lines) public view returns (bool) {
+        // `FinalExp` is a linked library of ours, not an untrusted contract.
+        // forge-lint: disable-next-line(calls-loop)
         return FinalExp.isOne(millerLoop(ps, lines));
     }
 
     /// @dev The Miller loop's value up to a factor in Fq3, which the final exponentiation removes. Needs a call frame of
     /// its own. A P at infinity, (0, 0), makes every line 1.
     function millerLoop(Pt[] memory ps, address[] memory lines) internal view returns (Fq6 memory) {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(lines.length == MillerPlan.STAGES * ps.length, "Pairing: length");
         Kernel767.enter();
         Loop memory s = _start(ps, lines);
@@ -92,6 +96,8 @@ library Pairing {
         uint256 size = MillerPlan.codeSize(stage);
         for (uint256 j = 0; j < s.n; j++) {
             address a = s.lines[MillerPlan.STAGES * j + stage];
+            // A line table of the wrong size is invalid input; abort.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             require(a.code.length == size, "Pairing: lines");
             uint256 to = s.buf + j * s.size;
             assembly ("memory-safe") {

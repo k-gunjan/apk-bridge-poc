@@ -43,6 +43,8 @@ library Codec381 {
             hi := mload(add(add(b, 0x20), off))
             lo := mload(add(add(b, 0x40), off))
         }
+        // A coordinate not below p is invalid input; abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         if (hi > Fp.P1 || (hi == Fp.P1 && lo >= Fp.P0)) revert InvalidPoint();
         Fp.fromInt(z, hi, lo);
     }

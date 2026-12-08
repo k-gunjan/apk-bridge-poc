@@ -77,6 +77,8 @@ library Curve {
 
     /// @dev Sum of [k_i] p_i, double-and-add with the doublings shared by all terms.
     function msm(Pt[] memory ps, Fr[] memory ks) internal view returns (Pt memory) {
+        // Rejecting bad input must abort the whole verification, inside a loop or not.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(ps.length == ks.length, "Curve: msm length");
         uint256 n = 0;
         for (uint256 j = 0; j < ks.length; j++) {

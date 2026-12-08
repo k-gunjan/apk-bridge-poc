@@ -72,6 +72,8 @@ contract HubG2Lines {
         require(!Curve.isInfinity(q), "HubG2Lines: infinity");
         address at = _store(_lines(q, stage == 0 ? q : _nextBase(t[stage - 1], stage - 1), stage));
         t[stage] = at;
+        // Only our own libraries and a contract creation by this contract come before this, so no reentrancy can reorder this event.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit LinesBuilt(hash, stage, at);
     }
 
@@ -79,6 +81,8 @@ contract HubG2Lines {
     function _lines(Pt memory q, Pt memory base, uint256 stage) private view returns (bytes memory code) {
         HubKernel767.enter();
         uint256 n = HubMillerPlan.linesSize(stage) / HubMillerPlan.LINE;
+        // Exact: linesSize(stage) is a multiple of LINE.
+        // forge-lint: disable-next-line(divide-before-multiply)
         uint256 raw = HubKernel767.alloc(3 * n);
         Pt memory next = _rawLines(q, base, stage, raw, n);
         code = new bytes(HubMillerPlan.codeSize(stage));
@@ -87,6 +91,8 @@ contract HubG2Lines {
             to := add(code, 33)
         }
         _normalize(raw, n, to);
+        // Exact: n * LINE is linesSize(stage), the end of the lines.
+        // forge-lint: disable-next-line(divide-before-multiply)
         _copyPt(to + n * HubMillerPlan.LINE, next);
     }
 

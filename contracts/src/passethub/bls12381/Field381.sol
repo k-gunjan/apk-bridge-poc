@@ -323,6 +323,8 @@ library Fp {
             hi := mload(q)
             lo := mload(add(q, 0x20))
         }
+        // A failed modexp precompile call aborts the whole verification; there is no partial result to keep.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(ok, "Fp: modexp");
         fromInt(z, hi, lo);
     }

@@ -90,6 +90,8 @@ contract PassetHubApkVerifier is ApkVerifierBase {
 
     function _record(bytes32 id) private {
         checked[id] = true;
+        // Callers call only `sigVerifier` (immutable, ours, view) and our libraries first: nothing can reenter.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit Checked(id);
     }
 }

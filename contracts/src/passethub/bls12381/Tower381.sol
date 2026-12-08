@@ -363,16 +363,16 @@ library Fp12 {
         for (uint256 i = 1; i < 6; i++) {
             Fp2.mul(pre + i * 0x80, pre + (i - 1) * 0x80, nd + i * 0x100 + 0x80);
         }
-        uint256 inv = Fp.alloc(8);
-        uint256 di = inv + 0x80;
-        Fp2.inv(inv, pre + 5 * 0x80);
+        uint256 acc = Fp.alloc(8);
+        uint256 di = acc + 0x80;
+        Fp2.inv(acc, pre + 5 * 0x80);
         for (uint256 i = 5; i > 0; i--) {
-            Fp2.mul(di, inv, pre + (i - 1) * 0x80);
-            Fp2.mul(inv, inv, nd + i * 0x100 + 0x80);
+            Fp2.mul(di, acc, pre + (i - 1) * 0x80);
+            Fp2.mul(acc, acc, nd + i * 0x100 + 0x80);
             // g4 = num / den, in the num slot.
             Fp2.mul(nd + i * 0x100, nd + i * 0x100, di);
         }
-        Fp2.mul(nd, nd, inv);
+        Fp2.mul(nd, nd, acc);
         for (uint256 i = 0; i < 6; i++) {
             _dcFinish(s + i * 0x300, nd + i * 0x100);
         }
