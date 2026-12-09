@@ -1,0 +1,44 @@
+{
+  "rpc": "https://eth-rpc-testnet.polkadot.io/",
+  "setup": "../relayer/apk381_setup.json",
+  "txData": "test/fixtures/apk.json",
+  "forgeFlags": [
+    "--slow",
+    "--non-interactive",
+    "--skip-simulation",
+    "--gas-estimate-multiplier",
+    "130"
+  ],
+  "BeefyClient": {
+    "deploy": true,
+    "address": "",
+    "PassetHubApkVerifier": {
+      "deploy": true,
+      "address": "",
+      "PassetHubBlsAggSigVerifier": {
+        "deploy": true,
+        "address": "",
+        "Pairing381": {
+          "deploy": true,
+          "address": ""
+        }
+      },
+      "HubMsm": {
+        "deploy": true,
+        "address": ""
+      },
+      "HubPairing": {
+        "deploy": true,
+        "address": "",
+        "HubFinalExp": {
+          "deploy": true,
+          "address": ""
+        }
+      },
+      "HubG2Lines": {
+        "deploy": true,
+        "address": ""
+      }
+    }
+  }
+}

@@ -14,6 +14,8 @@ gas_reports_ignore = ["Bls12381RevertHarness"]
 # High limits for BW6-767 arithmetics
 gas_limit = "18446744073709551615"
 memory_limit = 4294967296
+# script/Apk.s.sol reads the config, the setup and tx data files.
+fs_permissions = [{ access = "read", path = "./deploy" }, { access = "read", path = "../relayer" }, { access = "read", path = "./test/fixtures" }, { access = "read", path = "./script" }, { access = "read", path = "./out" }]
 # Forge 1.8 turns this on by default. With it, a `vm.expectRevert` followed by `new X(...)` ends the test as passed: the rest
 # of the test never runs.
 dynamic_test_linking = false

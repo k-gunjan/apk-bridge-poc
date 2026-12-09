@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity ^0.8.30;
+
+import {Script} from "forge-std/Script.sol";
+
+interface IG2Lines {
+    function isBuilt(bytes32 pointHash) external view returns (bool);
+    function build(bytes calldata point) external;
+}
+
+interface IBeefyClient {
+    function apkVerifier() external view returns (address);
+    function setKeysetCommitment(uint64 setId, bytes calldata keysetCommitment) external;
+    function submit(bytes calldata, bytes calldata, bytes calldata, bytes calldata, bytes calldata, bytes calldata)
+        external;
+}
+
+interface IVerifier {
+    function checkAggSig(bytes calldata, bytes calldata, bytes calldata, bytes calldata) external returns (bool);
+    function checkAggKey(bytes32, bytes calldata, bytes calldata, bytes calldata) external returns (bool);
+}
+
+/// The config (deploy/<net>.json, named by CONFIG) and the signer, for both scripts.
+abstract contract Base is Script {
+    string internal config = vm.readFile(vm.envString("CONFIG"));
+
+    /// PRIVATE_KEY, else MNEMONIC, else the wallet forge was given (a Foundry keystore through ETH_KEYSTORE_ACCOUNT, or
+    /// --unlocked --sender on anvil).
+    function _broadcast() internal {
+        if (bytes(vm.envOr("PRIVATE_KEY", string(""))).length != 0) {
+            vm.startBroadcast(vm.envUint("PRIVATE_KEY"));
+        } else if (bytes(vm.envOr("MNEMONIC", string(""))).length != 0) {
+            vm.startBroadcast(vm.deriveKey(vm.envString("MNEMONIC"), uint32(vm.envOr("MNEMONIC_INDEX", uint256(0)))));
+        } else {
+            vm.startBroadcast();
+        }
+    }
+
+    function _address(string memory path) internal view returns (address) {
+        return vm.parseJsonAddress(config, string.concat(path, ".address"));
+    }
+}
+
+/// Deploys one contract of the config tree per run: script/apk.sh calls the function named like the contract with the
+/// node's JSON path. A child's address is read from the tree: `p` + "." + child name. Libraries are linked here, into
+/// the artifact's creation code, rather than with forge's --libraries: that flag recompiles the project, and a script
+/// that imports a contract makes forge deploy fresh copies of its libraries.
+contract Deploy is Base {
+    string constant PAIRING381 = "src/passethub/bls12381/Pairing381.sol:Pairing381";
+    string constant HUB_FINAL_EXP = "src/passethub/bw6767/HubFinalExp.sol:HubFinalExp";
+    // The verifier is compiled against Pairing and Msm; HubPairing and HubMsm have the same functions.
+    string constant PAIRING = "src/common/bw6767/Pairing.sol:Pairing";
+    string constant MSM = "src/common/bw6767/Msm.sol:Msm";
+
+    function Pairing381(string calldata) external {
+        _create(_code("Pairing381.sol/Pairing381"), "");
+    }
+
+    function PassetHubBlsAggSigVerifier(string calldata p) external {
+        string memory code = _code("PassetHubBlsAggSigVerifier.sol/PassetHubBlsAggSigVerifier");
+        _create(_link(code, PAIRING381, _child(p, "Pairing381")), "");
+    }
+
+    function HubFinalExp(string calldata) external {
+        _create(_code("HubFinalExp.sol/HubFinalExp"), "");
+    }
+
+    function HubPairing(string calldata p) external {
+        _create(_link(_code("HubPairing.sol/HubPairing"), HUB_FINAL_EXP, _child(p, "HubFinalExp")), "");
+    }
+
+    function HubMsm(string calldata) external {
+        _create(_code("HubMsm.sol/HubMsm"), "");
+    }
+
+    function HubG2Lines(string calldata) external {
+        _create(_code("HubG2Lines.sol/HubG2Lines"), "");
+    }
+
+    /// Builds the line tables of the setup's vk in the HubG2Lines child first (up to 3 transactions per G2 point; none
+    /// if they exist), since the constructor reads them.
+    function PassetHubApkVerifier(string calldata p) external {
+        string memory setup = vm.readFile(vm.parseJsonString(config, ".setup"));
+        bytes memory g2 = vm.parseJsonBytes(setup, ".verifier_key.g2");
+        bytes memory tauG2 = vm.parseJsonBytes(setup, ".verifier_key.tau_g2");
+        IG2Lines lines = IG2Lines(_child(p, "HubG2Lines"));
+        _broadcast();
+        while (!lines.isBuilt(keccak256(g2))) lines.build(g2);
+        while (!lines.isBuilt(keccak256(tauG2))) lines.build(tauG2);
+        vm.stopBroadcast();
+        bytes memory vk = bytes.concat(vm.parseJsonBytes(setup, ".verifier_key.g1"), g2, tauG2);
+        string memory code = _code("PassetHubApkVerifier.sol/PassetHubApkVerifier");
+        code = _link(_link(code, PAIRING, _child(p, "HubPairing")), MSM, _child(p, "HubMsm"));
+        _create(code, abi.encode(vk, _child(p, "PassetHubBlsAggSigVerifier"), lines));
+    }
+
+    /// The broadcasting account becomes the owner: the relayer must sign with the same key.
+    function BeefyClient(string calldata p) external {
+        _broadcast();
+        (, address owner,) = vm.readCallers();
+        vm.stopBroadcast();
+        _create(_code("BeefyClient.sol/BeefyClient"), abi.encode(owner, _child(p, "PassetHubApkVerifier")));
+    }
+
+    function _child(string memory p, string memory name) internal view returns (address) {
+        return _address(string.concat(p, ".", name));
+    }
+
+    /// The creation code (hex) of out/<artifact>.json.
+    function _code(string memory artifact) internal view returns (string memory) {
+        return vm.parseJsonString(vm.readFile(string.concat("out/", artifact, ".json")), ".bytecode.object");
+    }
+
+    /// `code` with library `lib` (its fully qualified name) at `at`: solc's placeholder is
+    /// __$ + the first 34 hex digits of keccak256(lib) + $__.
+    function _link(string memory code, string memory lib, address at) internal pure returns (string memory) {
+        string memory hash = vm.toString(abi.encodePacked(bytes17(keccak256(bytes(lib)))));
+        string memory placeholder = string.concat("__$", vm.replace(hash, "0x", ""), "$__");
+        require(vm.indexOf(code, placeholder) != type(uint256).max, string.concat("no link to ", lib));
+        return vm.replace(code, placeholder, vm.replace(vm.toString(at), "0x", ""));
+    }
+
+    function _create(string memory code, bytes memory args) internal {
+        require(vm.indexOf(code, "__$") == type(uint256).max, "a library is not linked");
+        bytes memory init = bytes.concat(vm.parseBytes(code), args);
+        _broadcast();
+        address a;
+        assembly {
+            a := create(0, add(init, 0x20), mload(init))
+        }
+        require(a != address(0), "create failed");
+    }
+}
+
+/// One transaction of the relay, from a tx data file (the config's txData: a generated fixture or a copy of a relayer
+/// tx_data file, in test/fixtures), to the BeefyClient of the config and its verifier.
+contract Tx is Base {
+    function keyset(string calldata file) external {
+        string memory j = vm.readFile(file);
+        _broadcast();
+        _client().setKeysetCommitment(uint64(vm.parseJsonUint(j, ".setId")), vm.parseJsonBytes(j, ".keysetCommitment"));
+    }
+
+    function sig(string calldata file) external {
+        string memory j = vm.readFile(file);
+        IVerifier v = IVerifier(_client().apkVerifier());
+        _broadcast();
+        require(v.checkAggSig(_b(j, "beefyCommitment"), _b(j, "apkG1"), _b(j, "apkG2"), _b(j, "asigG1")), "signature: false");
+    }
+
+    /// Checks the proof against the keyset `keyset --send` installed; like submit, it fails if that was not run.
+    function apk(string calldata file) external {
+        string memory j = vm.readFile(file);
+        IVerifier v = IVerifier(_client().apkVerifier());
+        bytes32 kch = keccak256(_b(j, "keysetCommitment"));
+        _broadcast();
+        require(v.checkAggKey(kch, _b(j, "apkG1"), _b(j, "bitmask"), _b(j, "proof")), "APK proof: false");
+    }
+
+    function submit(string calldata file) external {
+        string memory j = vm.readFile(file);
+        _broadcast();
+        _client()
+            .submit(
+                _b(j, "beefyCommitment"), _b(j, "apkG1"), _b(j, "apkG2"), _b(j, "asigG1"), _b(j, "bitmask"), _b(j, "proof")
+            );
+    }
+
+    function _client() internal view returns (IBeefyClient) {
+        return IBeefyClient(_address(".BeefyClient"));
+    }
+
+    function _b(string memory j, string memory key) internal pure returns (bytes memory) {
+        return vm.parseJsonBytes(j, string.concat(".", key));
+    }
+}
