@@ -149,7 +149,7 @@ abstract contract ApkVerifierBase is IApkVerifier {
         return keccak256(abi.encode("key", keysetCommitmentHash, apkG1, bitmask, proof));
     }
 
-    function _record(bytes32 id) private {
+    function _record(bytes32 id) internal {
         checked[id] = true;
         // Callers call only `sigVerifier` (immutable, ours, view) and our libraries first: nothing can reenter.
         // forge-lint: disable-next-line(reentrancy-events)
@@ -162,11 +162,15 @@ abstract contract ApkVerifierBase is IApkVerifier {
         bytes calldata bitmask,
         bytes calldata proof
     ) private view returns (bool) {
+        return Apk.verifySimple(_installed(keysetCommitmentHash), apkG1, bitmask, proof);
+    }
+
+    /// The verifier key and the registered keyset of the hash, prepared for `Apk`.
+    function _installed(bytes32 keysetCommitmentHash) internal view returns (Installed memory s) {
         Keyset storage k = keysets[keysetCommitmentHash];
         require(k.domain.n != 0, "ApkVerifier: keyset not registered");
-        Installed memory s = Apk.prepare(vk, _lines(), k);
+        s = Apk.prepare(vk, _lines(), k);
         s.tables = bitmaskTables;
-        return Apk.verifySimple(s, apkG1, bitmask, proof);
     }
 
     function _lines() private view returns (address[] memory l) {
