@@ -19,6 +19,11 @@ verifier key's two G2 points, built on-chain once and stored as contract code) a
 the ωⁱ tables that make the bitmask sum of `verifyAggKey` a loop of plain products). The Hub libraries are generated:
 `script/gen-hub767.py`, `script/gen-field381.py`, `script/gen-kernel767.py`.
 
+Layout: `src/core` is shared by both chains, `src/evm` is the EIP-2537 verifier stack, `src/hub` the precompile-free one;
+`test/` follows the same split. The BW6-767 algorithms (`Msm`, `Pairing`, `FinalExp`, `G2Lines`, `Fq6Slots`) live once, in
+`src/core/bw6767`; their `Hub*` copies in `src/hub/bw6767` are generated from them, so edit the core file and run
+`script/gen-hub767.py` (CI fails on a stale copy, `--check`).
+
 ```
 BeefyClient                        head, set id, keyset hash; owner installs keysets, anyone submits
 └─ PassetHubApkVerifier            verifier key, registered keysets, recorded checks
