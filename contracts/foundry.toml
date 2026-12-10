@@ -20,9 +20,11 @@ fs_permissions = [{ access = "read", path = "./deploy" }, { access = "read", pat
 # of the test never runs.
 dynamic_test_linking = false
 # The precompile-free code (src/passethub: BLS12-381, and BW6-767 in src/passethub/bw6767) favours speed over size.
-additional_compiler_profiles = [{ name = "passethub", optimizer_runs = 1000000 }]
+additional_compiler_profiles = [{ name = "passethub", optimizer_runs = 1000000 }, { name = "verifier", optimizer_runs = 100 }]
 compilation_restrictions = [
   { paths = "src/passethub/**", optimizer_runs = 1000000 },
+  # ApkVerifier, with `checkAggKeyStep`, is under the code-size limit only at low runs.
+  { paths = "src/ApkVerifier.sol", optimizer_runs = 100 },
 ]
 
 [rpc_endpoints]

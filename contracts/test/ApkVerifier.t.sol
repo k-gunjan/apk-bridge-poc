@@ -148,7 +148,7 @@ contract ApkVerifierTest is Test {
     }
 
     /// Each of the proof's five points replaced by (-1, 0) of order 2, (0, 1) of order 3 and the identity: the proof's
-    /// subgroup check (`Apk._proofInG1`) turns each into `false` before any MSM table is built.
+    /// subgroup check (`Apk.proofInG1`) turns each into `false` before any MSM table is built.
     function test_verifyAggKeyRejectsSmallOrderPoints() public {
         bytes[3] memory pts;
         pts[0] = abi.encodePacked(_pMinus1(), new bytes(96));
