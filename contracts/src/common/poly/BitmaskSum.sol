@@ -200,19 +200,38 @@ library BitmaskSum {
                 mstore(omega, oh)
                 mstore(add(omega, 0x20), ol)
             }
-            for { let i := 0 } lt(i, n) { i := add(i, 1) } {
-                let b := 0
-                if lt(i, k) { b := and(shr(and(i, 7), byte(0, mload(add(add(mask, 0x20), shr(3, i))))), 1) }
-                if eq(b, want) {
-                    if omegas {
-                        b := add(omegas, mul(i, 48))
-                        w1 := shr(128, mload(b))
-                        w0 := mload(add(b, 16))
+            // A byte at a time: v holds the wanted rows of byte j (bits flipped for the complement, rows >= k cleared);
+            // each lowest set bit is a row, its index looked up by 2^b mod 11 (distinct for b < 8).
+            function scan(o, p, k_, n_, want_, t) {
+                let flip := mul(iszero(want_), 0xff)
+                let last := shr(3, add(k_, 7))
+                for { let j := 0 } lt(j, last) { j := add(j, 1) } {
+                    let v := xor(byte(0, mload(add(p, j))), flip)
+                    if eq(add(j, 1), last) { v := and(v, sub(shl(sub(k_, shl(3, j)), 1), 1)) }
+                    for {} v {} {
+                        let b := and(v, sub(0, v))
+                        v := xor(v, b)
+                        b := add(t, mul(add(shl(3, j), byte(mod(b, 11), 0x0000010002040007030605000000000000000000000000000000000000000000)), 48))
+                        step(o, shr(128, mload(b)), mload(add(b, 16)))
                     }
-                    step(out, w1, w0)
                 }
-                if iszero(omegas) { w1, w0 := mont(w1, w0, mload(omega), mload(add(omega, 0x20))) }
+                // the complement also holds the rows past the mask
+                if iszero(want_) {
+                    for { let i := k_ } lt(i, n_) { i := add(i, 1) } {
+                        let b := add(t, mul(i, 48))
+                        step(o, shr(128, mload(b)), mload(add(b, 16)))
+                    }
+                }
             }
+
+            switch omegas
+            case 0 {
+                for { let i := 0 } lt(i, n) { i := add(i, 1) } {
+                    if and(shr(and(i, 7), byte(0, mload(add(add(mask, 0x20), shr(3, i))))), 1) { step(out, w1, w0) }
+                    w1, w0 := mont(w1, w0, mload(omega), mload(add(omega, 0x20)))
+                }
+            }
+            default { scan(out, add(mask, 0x20), k, n, want, omegas) }
         }
     }
 
