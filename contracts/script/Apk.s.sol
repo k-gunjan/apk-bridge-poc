@@ -22,6 +22,9 @@ interface IBeefyClient {
 interface IVerifier {
     function checkAggSig(bytes calldata, bytes calldata, bytes calldata, bytes calldata) external returns (bool);
     function checkAggKey(bytes32, bytes calldata, bytes calldata, bytes calldata) external returns (bool);
+    function checkAggKeyStep(bytes32, bytes calldata, bytes calldata, bytes calldata) external returns (bool);
+    function keyId(bytes32, bytes calldata, bytes calldata, bytes calldata) external view returns (bytes32);
+    function checked(bytes32) external view returns (bool);
     function bitmaskTables() external view returns (address);
 }
 
@@ -223,6 +226,19 @@ contract Tx is Base {
         bytes32 kch = keccak256(_b(j, "keysetCommitment"));
         _broadcast();
         require(v.checkAggKey(kch, _b(j, "apkG1"), _b(j, "bitmask"), _b(j, "proof")), "APK proof: false");
+    }
+
+    /// `apk` in steps (chain evm): one transaction per step left, the last one records the check.
+    function apkSteps(string calldata file) external {
+        string memory j = vm.readFile(file);
+        IVerifier v = IVerifier(_client().apkVerifier());
+        bytes32 kch = keccak256(_b(j, "keysetCommitment"));
+        (bytes memory a, bytes memory m, bytes memory p) = (_b(j, "apkG1"), _b(j, "bitmask"), _b(j, "proof"));
+        bytes32 id = v.keyId(kch, a, m, p);
+        _broadcast();
+        while (!v.checked(id)) {
+            require(v.checkAggKeyStep(kch, a, m, p), "APK proof: false");
+        }
     }
 
     function submit(string calldata file) external {

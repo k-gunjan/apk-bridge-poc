@@ -8,6 +8,8 @@
 #   script/apk.sh reset  <net>                                 every node back to "deploy": true (a new anvil)
 #   script/apk.sh tx     <net> sig|apk|submit|keyset [--send]  with the config's txData file; keyset --send first builds
 #                                                              the bitmask table of the keyset's domain size (BitmaskTables)
+#   script/apk.sh tx     <net> apk-steps [--send]              apk in one transaction per step (chain evm), for chains
+#                                                              that cap a transaction's gas, such as Ethereum (2^24)
 #
 # txData (required) is a generated fixture or a copy of a relayer tx_data file, kept in test/fixtures (forge may read
 # there); fixtures and the relayer share one verifier key (the default seed). Without --send, tx is a call and a gas
@@ -16,7 +18,7 @@
 # (ETH_KEYSTORE_ACCOUNT; password file ETH_PASSWORD, asked for if unset), or SENDER=<unlocked anvil account>.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ $# -ge 2 ] || { sed -n 3,15p "$0"; exit 1; }
+[ $# -ge 2 ] || { sed -n 3,17p "$0"; exit 1; }
 CMD=$1
 NET=$2
 export CONFIG=deploy/$NET.json
@@ -148,8 +150,10 @@ tx() {
 	local file=$1 action=$2 bc v
 	bc=$(addr .BeefyClient)
 	v=$(call "$bc" 'apkVerifier()(address)')
+	[ "$action" != apk-steps ] || [ "$CHAIN" = evm ] || die "apk-steps needs chain evm"
 	if [ "${3:-}" = --send ]; then
 		local out
+		[ "$action" != apk-steps ] || action=apkSteps
 		out=$(run Tx "$action(string)" "$file")
 		account "$out"
 		jq -r '.receipts[] | "\(.transactionHash) \(.gasUsed) \(.status)"' "$out" | while read -r h g st; do
@@ -168,6 +172,12 @@ tx() {
 	apk)
 		to=$v sig='verifyAggKey(bytes32,bytes,bytes,bytes)' ret='(bool)'
 		set -- "$(cast keccak "$(j keysetCommitment)")" "$(j apkG1)" "$(j bitmask)" "$(j proof)"
+		;;
+	apk-steps)
+		# The next step only: each later one needs the ones before it on chain.
+		to=$v sig='checkAggKeyStep(bytes32,bytes,bytes,bytes)' ret='(bool)'
+		set -- "$(cast keccak "$(j keysetCommitment)")" "$(j apkG1)" "$(j bitmask)" "$(j proof)"
+		echo "next step $(call "$v" 'keyStep(bytes32)(uint256)' "$(call "$v" 'keyId(bytes32,bytes,bytes,bytes)(bytes32)' "$@")") of 6"
 		;;
 	submit)
 		to=$bc sig='submit(bytes,bytes,bytes,bytes,bytes,bytes)' ret=''
@@ -215,7 +225,7 @@ reset)
 	mv "$CONFIG.tmp" "$CONFIG"
 	;;
 tx)
-	[ $# -ge 3 ] || die "usage: script/apk.sh tx <net> sig|apk|submit|keyset [--send]"
+	[ $# -ge 3 ] || die "usage: script/apk.sh tx <net> sig|apk|apk-steps|submit|keyset [--send]"
 	f=$(jq -r '.txData // empty' "$CONFIG")
 	[ -n "$f" ] || die "$CONFIG has no txData (the tx data file, e.g. test/fixtures/apk.json)"
 	[ -f "$f" ] || die "no $f (txData of $CONFIG)"
