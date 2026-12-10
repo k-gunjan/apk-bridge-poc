@@ -41,6 +41,8 @@ library Kernel767 {
         assembly ("memory-safe") {
             free := mload(0x40)
         }
+        // Guards the fixed workspace against memory already in use; a violation is a bug, abort.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(free <= BASE, "Kernel767: workspace in use");
         bool ok;
         assembly ("memory-safe") {
