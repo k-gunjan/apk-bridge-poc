@@ -237,7 +237,8 @@ contract Tx is Base {
         bytes32 id = v.keyId(kch, a, m, p);
         _broadcast();
         while (!v.checked(id)) {
-            require(v.checkAggKeyStep(kch, a, m, p), "APK proof: false");
+            // A fixed gas limit, the 2^24 cap: an estimate from a node behind on the previous step is too low.
+            require(v.checkAggKeyStep{gas: 1 << 24}(kch, a, m, p), "APK proof: false");
         }
     }
 
