@@ -19,10 +19,12 @@ fs_permissions = [{ access = "read", path = "./deploy" }, { access = "read", pat
 # Forge 1.8 turns this on by default. With it, a `vm.expectRevert` followed by `new X(...)` ends the test as passed: the rest
 # of the test never runs.
 dynamic_test_linking = false
-# The precompile-free code (src/hub: BLS12-381, and BW6-767 in src/hub/bw6767) favours speed over size.
+# The precompile-free libraries (src/hub/bls12381, src/hub/bw6767) favour speed over size.
 additional_compiler_profiles = [{ name = "passethub", optimizer_runs = 1000000 }, { name = "verifier", optimizer_runs = 100 }]
 compilation_restrictions = [
-  { paths = "src/hub/**", optimizer_runs = 1000000 },
+  # Not PassetHubApkVerifier: at these runs it is over the code-size limit.
+  { paths = "src/hub/{bls12381,bw6767}/**", optimizer_runs = 1000000 },
+  { paths = "src/hub/PassetHubBlsAggSigVerifier.sol", optimizer_runs = 1000000 },
   # ApkVerifier, with `checkAggKeyStep`, is under the code-size limit only at low runs.
   { paths = "src/evm/ApkVerifier.sol", optimizer_runs = 100 },
 ]
