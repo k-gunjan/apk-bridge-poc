@@ -23,13 +23,28 @@ library BitmaskSum {
     uint256 private constant ONE_1 = 0x02cb5d3a884e56c4fab7cd07ee4e16bc;
     uint256 private constant ONE_0 = 0x15efebb5d396d7cf82383087033108464532383fa8eaff4e967d3988a62b6c9d;
 
-    /// @dev The number of set bits of a mask whose padding bits are zero.
+    /// @dev The number of set bits of a mask whose padding bits are zero: a word at a time (SWAR), bytes past the end
+    /// masked off.
     function popcount(bytes memory mask) internal pure returns (uint256 c) {
-        for (uint256 i = 0; i < mask.length; i++) {
-            uint256 v = uint8(mask[i]);
-            while (v != 0) {
-                v &= v - 1;
-                c++;
+        assembly ("memory-safe") {
+            let len := mload(mask)
+            let p := add(mask, 0x20)
+            for { let o := 0 } lt(o, len) { o := add(o, 32) } {
+                let v := mload(add(p, o))
+                let rest := sub(len, o)
+                if lt(rest, 32) { v := and(v, not(sub(shl(shl(3, sub(32, rest)), 1), 1))) }
+                v := sub(v, and(shr(1, v), 0x5555555555555555555555555555555555555555555555555555555555555555))
+                v := add(
+                    and(v, 0x3333333333333333333333333333333333333333333333333333333333333333),
+                    and(shr(2, v), 0x3333333333333333333333333333333333333333333333333333333333333333)
+                )
+                v := and(add(v, shr(4, v)), 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f)
+                // bytes summed in pairs into 16-bit lanes (each <= 16), then all lanes by one multiplication
+                v := add(
+                    and(v, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
+                    and(shr(8, v), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff)
+                )
+                c := add(c, shr(240, mul(v, 0x0001000100010001000100010001000100010001000100010001000100010001)))
             }
         }
     }
