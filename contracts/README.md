@@ -10,11 +10,11 @@ There are two verifier stacks with the same interface (`IApkVerifier`), one per 
 | | Passeo Asset Hub | EVM chains with EIP-2537 (anvil, Ethereum) |
 |---|---|---|
 | verifier | `PassetHubApkVerifier` | `ApkVerifier` |
-| BLS12-381 signature | `PassetHubBlsAggSigVerifier`: field, curve, hash to G1 and pairing in Solidity (`src/passethub/bls12381`) | `BlsAggSigVerifier`: the EIP-2537 precompiles |
-| BW6-767 arithmetic | Montgomery multiplication on the EVM stack (`src/passethub/bw6767`, `Hub*`) | products by `modexp` squarings (`src/common/bw6767`, `Kernel767`) |
+| BLS12-381 signature | `PassetHubBlsAggSigVerifier`: field, curve, hash to G1 and pairing in Solidity (`src/hub/bls12381`) | `BlsAggSigVerifier`: the EIP-2537 precompiles |
+| BW6-767 arithmetic | Montgomery multiplication on the EVM stack (`src/hub/bw6767`, `Hub*`) | products by `modexp` squarings (`src/core/bw6767`, `Kernel767`) |
 | split across txs | `checkAggSig` / `checkAggKey` record a passed check; `submit` then looks it up | no |
 
-Both share `ApkVerifierBase` (the APK proof check, `src/apk`), `G2Lines`/`HubG2Lines` (the Miller loop lines of the
+Both share `ApkVerifierBase` (the APK proof check, `src/core/apk`), `G2Lines`/`HubG2Lines` (the Miller loop lines of the
 verifier key's two G2 points, built on-chain once and stored as contract code) and `BitmaskTables` (per domain size,
 the ωⁱ tables that make the bitmask sum of `verifyAggKey` a loop of plain products). The Hub libraries are generated:
 `script/gen-hub767.py`, `script/gen-field381.py`, `script/gen-kernel767.py`.

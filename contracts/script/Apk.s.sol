@@ -54,12 +54,12 @@ abstract contract Base is Script {
 /// the artifact's creation code, rather than with forge's --libraries: that flag recompiles the project, and a script
 /// that imports a contract makes forge deploy fresh copies of its libraries.
 contract Deploy is Base {
-    string constant PAIRING381 = "src/passethub/bls12381/Pairing381.sol:Pairing381";
-    string constant HUB_FINAL_EXP = "src/passethub/bw6767/HubFinalExp.sol:HubFinalExp";
-    string constant FINAL_EXP = "src/common/bw6767/FinalExp.sol:FinalExp";
+    string constant PAIRING381 = "src/hub/bls12381/Pairing381.sol:Pairing381";
+    string constant HUB_FINAL_EXP = "src/hub/bw6767/HubFinalExp.sol:HubFinalExp";
+    string constant FINAL_EXP = "src/core/bw6767/FinalExp.sol:FinalExp";
     // The verifier is compiled against Pairing and Msm; HubPairing and HubMsm have the same functions.
-    string constant PAIRING = "src/common/bw6767/Pairing.sol:Pairing";
-    string constant MSM = "src/common/bw6767/Msm.sol:Msm";
+    string constant PAIRING = "src/core/bw6767/Pairing.sol:Pairing";
+    string constant MSM = "src/core/bw6767/Msm.sol:Msm";
 
     function Pairing381(string calldata) external {
         _create(_code("Pairing381.sol/Pairing381"), "");

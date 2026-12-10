@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Writes src/passethub/bw6767/, the BW6-767 libraries for chains where a precompile call is expensive, such as Passeo Asset Hub.
+"""Writes src/hub/bw6767/, the BW6-767 libraries for chains where a precompile call is expensive, such as Passeo Asset Hub.
 
 HubKernel767 has the interface of Kernel767 but computes with Montgomery multiplication (R = 2^768) instead of modexp: slots
 hold x R mod p. The programs come from gen-kernel767.py, with products as products (its `mul4` and `sa` become one Montgomery
 multiplication), except the Fq6 ones, which are written here with Karatsuba.
 
-The other libraries are copies of src/common/bw6767/ with the names changed; so is most of test/passethub/bw6767/. `--check` only
+The other libraries are copies of src/core/bw6767/ with the names changed; so is most of test/hub/bw6767/. `--check` only
 verifies that the files are up to date.
 
 Usage, from contracts/: python3 -I script/gen-hub767.py [--check]
@@ -275,24 +275,24 @@ def copy_of(path, note=True):
 
 
 def outputs():
-    out = {"src/passethub/bw6767/HubKernel767.sol": kernel()}
+    out = {"src/hub/bw6767/HubKernel767.sol": kernel()}
     for n in ("Fq6Slots", "FinalExp", "Pairing", "Msm", "G2Lines"):
-        out[f"src/passethub/bw6767/Hub{n}.sol"] = copy_of(f"src/common/bw6767/{n}.sol")
+        out[f"src/hub/bw6767/Hub{n}.sol"] = copy_of(f"src/core/bw6767/{n}.sol")
     for n in ("Kernel767", "Pairing", "G2Lines"):
-        s = copy_of(f"test/common/bw6767/{n}.t.sol")
-        s = re.sub(r'"(?:\.\./)+src/common/bw6767/Hub', '"../../../src/passethub/bw6767/Hub', s)
-        s = s.replace('"../../TestLines.sol"', '"./HubTestLines.sol"')
+        s = copy_of(f"test/core/bw6767/{n}.t.sol")
+        s = re.sub(r'"(?:\.\./)+src/core/bw6767/Hub', '"../../../src/hub/bw6767/Hub', s)
+        s = s.replace('"../TestLines.sol"', '"./HubTestLines.sol"')
         s = re.sub(r"\b(TestLines)\b", "HubTestLines", s)
         s = re.sub(r"\bcontract (\w+)", r"contract Hub\1", s).replace("KernelHarness h = new KernelHarness", "HubKernelHarness h = new HubKernelHarness").replace("PairingHarness h = new PairingHarness", "HubPairingHarness h = new HubPairingHarness")
         if n == "Kernel767":  # its kernel does not use modexp
             s, c = re.subn(r"\n[^\n]*a chain without[^\n]*\n[^\n]*\n        vm\.expectRevert\(\"Kernel767: no modexp\"\);\n[^\n]*", "", s.replace("HubKernel767: no modexp", "Kernel767: no modexp"))
             assert c == 1
-        out[f"test/passethub/bw6767/Hub{n}.t.sol"] = s
-    s = copy_of("test/TestLines.sol")
-    s = re.sub(r'"\.\./src/common/bw6767/Hub', '"../../../src/passethub/bw6767/Hub', s).replace('"../src/', '"../../../src/')
+        out[f"test/hub/bw6767/Hub{n}.t.sol"] = s
+    s = copy_of("test/core/TestLines.sol")
+    s = re.sub(r'"\.\./\.\./src/core/bw6767/Hub', '"../../../src/hub/bw6767/Hub', s).replace('"../../src/', '"../../../src/')
     # The rename would also reach the source path in the header.
-    s = re.sub(r"\bTestLines\b", "HubTestLines", s).replace("from test/HubTestLines.sol.", "from test/TestLines.sol.")
-    out["test/passethub/bw6767/HubTestLines.sol"] = s
+    s = re.sub(r"\bTestLines\b", "HubTestLines", s).replace("from test/core/HubTestLines.sol.", "from test/core/TestLines.sol.")
+    out["test/hub/bw6767/HubTestLines.sol"] = s
     return out
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Writes src/common/bw6767/Kernel767.sol, the straight-line assembly behind the BW6-767 msm and pairing.
+"""Writes src/core/bw6767/Kernel767.sol, the straight-line assembly behind the BW6-767 msm and pairing.
 
 Each kernel function is a short program over named memory slots, built from four instructions:
 
@@ -27,7 +27,7 @@ import re
 import sys
 
 P = 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d97cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7
-OUT = "src/common/bw6767/Kernel767.sol"
+OUT = "src/core/bw6767/Kernel767.sol"
 
 BASE = 0x2000          # start of the workspace
 TB = BASE + 0x60       # modexp base, 96 bytes; the exponent byte and p follow it

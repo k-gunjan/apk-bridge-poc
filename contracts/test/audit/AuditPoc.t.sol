@@ -4,7 +4,7 @@ pragma solidity ^0.8.30;
 // Audit proofs of concept. Not part of the delivered suite: delete after review.
 
 import "forge-std/Test.sol";
-import "../../src/common/bw6767/Kernel767.sol";
+import "../../src/core/bw6767/Kernel767.sol";
 
 contract KernelUnderflowHarness {
     /// Fills the last word of an ordinary memory object, then lets `mul4` write the first slot of the allocation that
