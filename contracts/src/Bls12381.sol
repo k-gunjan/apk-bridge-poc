@@ -55,6 +55,7 @@ library Bls12381 {
     /// DST ‖ I2OSP(len(DST), 1), with len(DST) ≤ 255; it is not validated here.
     function expandMessageXmd(bytes memory dstPrime, bytes memory msg_) internal pure returns (bytes32[4] memory b) {
         // b0 = H(Z_pad ‖ msg ‖ I2OSP(128, 2) ‖ 0x00 ‖ DST'), Z_pad = 64 zero bytes.
+        // forge-lint: disable-next-line(encode-packed-collision)
         bytes32 b0 = sha256(abi.encodePacked(bytes32(0), bytes32(0), msg_, uint16(128), uint8(0), dstPrime));
         // b1 = H(b0 ‖ 0x01 ‖ DST'), b_i = H((b0 xor b_{i-1}) ‖ i ‖ DST'). One buffer serves all four:
         // only its first 33 bytes change.

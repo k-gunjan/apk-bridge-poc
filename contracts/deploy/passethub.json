@@ -38,6 +38,10 @@
       "HubG2Lines": {
         "deploy": true,
         "address": ""
+      },
+      "BitmaskTables": {
+        "deploy": true,
+        "address": ""
       }
     }
   }

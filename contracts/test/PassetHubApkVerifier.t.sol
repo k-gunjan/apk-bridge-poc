@@ -7,11 +7,12 @@ import {IApkVerifier} from "../src/IApkVerifier.sol";
 import {IBlsAggSigVerifier} from "../src/IBlsAggSigVerifier.sol";
 import {BeefyClient} from "../src/BeefyClient.sol";
 import {ApkFixtures as F} from "./fixtures/ApkFixtures.sol";
-import {G2Lines, TestLines} from "./TestLines.sol";
+import {G2Lines, TestLines, BitmaskTables} from "./TestLines.sol";
 
 /// Uses the precompile-free signature verifier, deployed by its artifact: importing it would compile the APK verifier
 /// with its optimizer settings, which makes it too large.
 contract PassetHubApkVerifierTest is Test {
+    BitmaskTables tables = new BitmaskTables();
     IBlsAggSigVerifier sig;
     PassetHubApkVerifier v;
     bytes32 hash = keccak256(F.keysetCommitment());
@@ -20,7 +21,7 @@ contract PassetHubApkVerifierTest is Test {
 
     function setUp() public {
         sig = IBlsAggSigVerifier(_deploySig());
-        v = new PassetHubApkVerifier(F.vk(), sig, TestLines.forVk(F.vk()));
+        v = new PassetHubApkVerifier(F.vk(), sig, TestLines.forVk(F.vk()), tables);
         assertTrue(v.registerKeysetCommitment(F.keysetCommitment()));
     }
 
@@ -68,7 +69,7 @@ contract PassetHubApkVerifierTest is Test {
         G2Lines g = v.g2Lines();
         bytes memory vk = F.vk();
         vm.expectRevert("ApkVerifier: no sig verifier");
-        new PassetHubApkVerifier(vk, IBlsAggSigVerifier(makeAddr("eoa")), g);
+        new PassetHubApkVerifier(vk, IBlsAggSigVerifier(makeAddr("eoa")), g, tables);
     }
 
     /// Without records it is a plain verifier.

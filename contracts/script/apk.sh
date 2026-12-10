@@ -4,7 +4,8 @@
 #
 #   script/apk.sh deploy <net>                                 nodes with "deploy": true, children first
 #   script/apk.sh reset  <net>                                 every node back to "deploy": true (a new anvil)
-#   script/apk.sh tx     <net> sig|apk|submit|keyset [--send]  with the config's txData file
+#   script/apk.sh tx     <net> sig|apk|submit|keyset [--send]  with the config's txData file; keyset --send first builds
+#                                                              the bitmask table of the keyset's domain size (BitmaskTables)
 #
 # txData (required) is a generated fixture or a copy of a relayer tx_data file, kept in test/fixtures (forge may read
 # there); fixtures and the relayer share one verifier key (the default seed). Without --send, tx is a call and a gas
@@ -114,7 +115,8 @@ deploy() {
 	assert_addr() { [ "$(tr A-F a-f <<<"$2")" = "$(tr A-F a-f <<<"$3")" ] || die "$1 is $2 on chain, $3 in $CONFIG"; }
 	assert_addr BeefyClient.apkVerifier "$(call "$(addr .BeefyClient)" 'apkVerifier()(address)')" "$(addr $v)"
 	assert_addr verifier.sigVerifier "$(call "$(addr $v)" 'sigVerifier()(address)')" "$(addr $v.PassetHubBlsAggSigVerifier)"
-	sassert_addr verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.HubG2Lines)"
+	assert_addr verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.HubG2Lines)"
+	assert_addr verifier.bitmaskTables "$(call "$(addr $v)" 'bitmaskTables()(address)')" "$(addr $v.BitmaskTables)"
 	local setup g2 tau
 	setup=$(jq -r .setup "$CONFIG")
 	g2=$(call "$(addr $v.HubG2Lines)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.g2 "$setup")")")
@@ -144,7 +146,7 @@ tx() {
 	case $action in
 	sig)
 		to=$v sig='verifyAggSig(bytes,bytes,bytes,bytes)' ret='(bool)'
-		set -- "$(j commitment)" "$(j apkG1)" "$(j apkG2)" "$(j asigG1)"
+		set -- "$(j beefyCommitment)" "$(j apkG1)" "$(j apkG2)" "$(j asigG1)"
 		;;
 	apk)
 		to=$v sig='verifyAggKey(bytes32,bytes,bytes,bytes)' ret='(bool)'
@@ -152,11 +154,21 @@ tx() {
 		;;
 	submit)
 		to=$bc sig='submit(bytes,bytes,bytes,bytes,bytes,bytes)' ret=''
-		set -- "$(j commitment)" "$(j apkG1)" "$(j apkG2)" "$(j asigG1)" "$(j bitmask)" "$(j proof)"
+		set -- "$(j beefyCommitment)" "$(j apkG1)" "$(j apkG2)" "$(j asigG1)" "$(j bitmask)" "$(j proof)"
 		;;
 	keyset)
 		to=$bc sig='setKeysetCommitment(uint64,bytes)' ret=''
 		set -- "$(j setId)" "$(j keysetCommitment)"
+		# The bitmask table --send builds first: domain_size is the u64 at bytes 384..391 of the commitment.
+		local kc n t built
+		kc=$(j keysetCommitment)
+		n=$((16#${kc:770:16}))
+		if t=$(call "$v" 'bitmaskTables()(address)' 2>/dev/null); then
+			built=$(call "$t" 'chunksOf(uint256)(address[])' "$n" | tr -cd ',x' | tr -d ',' | wc -c | tr -d ' ')
+			echo "bitmask table n=$n: $built of $(((n + 510) / 511)) chunks built ($t)"
+		else
+			echo "the verifier has no bitmask tables (deployed before BitmaskTables)"
+		fi
 		;;
 	*) die "unknown action $action" ;;
 	esac

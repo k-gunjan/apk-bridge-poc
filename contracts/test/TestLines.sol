@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.30;
 
+import {BitmaskTables} from "../src/common/poly/BitmaskSum.sol";
+
 import "../src/apk/pcs/Kzg.sol";
 import "../src/common/bw6767/G2Lines.sol";
 

@@ -3,6 +3,7 @@ pragma solidity ^0.8.30;
 
 import "forge-std/Test.sol";
 import {IApkVerifier} from "../../../src/IApkVerifier.sol";
+import {BitmaskTables} from "../../../src/common/poly/BitmaskSum.sol";
 import {ApkFixtures as F} from "../../fixtures/ApkFixtures.sol";
 
 interface ILines {
@@ -67,7 +68,7 @@ contract HubStackTest is Test {
         string memory c = _link(_code("PassetHubApkVerifier"), string.concat(BW, "Pairing.sol:Pairing"), pairing);
         c = _link(c, string.concat(BW, "Msm.sol:Msm"), msm);
         // the signature verifier is not used here: any contract
-        v = IApkVerifier(_create(bytes.concat(vm.parseBytes(c), abi.encode(F.vk(), address(this), l))));
+        v = IApkVerifier(_create(bytes.concat(vm.parseBytes(c), abi.encode(F.vk(), address(this), l, new BitmaskTables()))));
         assertTrue(v.registerKeysetCommitment(F.keysetCommitment()));
     }
 

@@ -7,9 +7,10 @@ import {BlsAggSigVerifier} from "../src/BlsAggSigVerifier.sol";
 import {Bls12381} from "../src/Bls12381.sol";
 import {Fq767} from "../src/common/bw6767/Fq767.sol";
 import {ApkFixtures} from "./fixtures/ApkFixtures.sol";
-import {G2Lines, TestLines} from "./TestLines.sol";
+import {G2Lines, TestLines, BitmaskTables} from "./TestLines.sol";
 
 contract ApkVerifierTest is Test {
+    BitmaskTables tables = new BitmaskTables();
     BlsAggSigVerifier sigVerifier;
     ApkVerifier verifier;
     G2Lines g2Lines;
@@ -21,30 +22,30 @@ contract ApkVerifierTest is Test {
     function setUp() public {
         sigVerifier = new BlsAggSigVerifier();
         g2Lines = TestLines.forVk(ApkFixtures.vk());
-        verifier = new ApkVerifier(ApkFixtures.vk(), sigVerifier, g2Lines);
+        verifier = new ApkVerifier(ApkFixtures.vk(), sigVerifier, g2Lines, tables);
         assertTrue(verifier.registerKeysetCommitment(ApkFixtures.keysetCommitment()));
         hash = keccak256(ApkFixtures.keysetCommitment());
     }
 
     function test_constructorRejectsBadKey() public {
         vm.expectRevert("Kzg: vk length");
-        new ApkVerifier(new bytes(575), sigVerifier, g2Lines);
+        new ApkVerifier(new bytes(575), sigVerifier, g2Lines, tables);
         bytes memory vk = ApkFixtures.vk();
         vk[191] = bytes1(uint8(vk[191]) ^ 0x01);
         vm.expectRevert("Curve: not on curve");
-        new ApkVerifier(vk, sigVerifier, g2Lines);
+        new ApkVerifier(vk, sigVerifier, g2Lines, tables);
     }
 
     function test_constructorRejectsSigVerifierWithoutCode() public {
         vm.expectRevert("ApkVerifier: no sig verifier");
-        new ApkVerifier(ApkFixtures.vk(), BlsAggSigVerifier(makeAddr("eoa")), g2Lines);
+        new ApkVerifier(ApkFixtures.vk(), BlsAggSigVerifier(makeAddr("eoa")), g2Lines, tables);
     }
 
     /// The tables of both points must be there, and in the contract that is given.
     function test_constructorRequiresLines() public {
         G2Lines g = new G2Lines();
         vm.expectRevert("G2Lines: not built");
-        new ApkVerifier(ApkFixtures.vk(), sigVerifier, g);
+        new ApkVerifier(ApkFixtures.vk(), sigVerifier, g, tables);
         bytes memory vk = ApkFixtures.vk();
         bytes[2] memory q;
         for (uint256 k = 0; k < 2; k++) {
@@ -55,26 +56,26 @@ contract ApkVerifierTest is Test {
             TestLines.build(g, q[k]);
             if (k == 0) {
                 vm.expectRevert("G2Lines: not built");
-                new ApkVerifier(vk, sigVerifier, g);
+                new ApkVerifier(vk, sigVerifier, g, tables);
             }
         }
-        ApkVerifier v = new ApkVerifier(vk, sigVerifier, g);
+        ApkVerifier v = new ApkVerifier(vk, sigVerifier, g, tables);
         assertEq(address(v.g2Lines()), address(g));
         // the key's points swapped: g2 and tau g2 are used for what they are
         bytes memory swapped = new bytes(576);
         for (uint256 i = 0; i < 192; i++) {
             (swapped[i], swapped[192 + i], swapped[384 + i]) = (vk[i], q[1][i], q[0][i]);
         }
-        ApkVerifier w = new ApkVerifier(swapped, sigVerifier, g);
+        ApkVerifier w = new ApkVerifier(swapped, sigVerifier, g, tables);
         w.registerKeysetCommitment(ApkFixtures.keysetCommitment());
         assertFalse(w.verifyAggKey(hash, ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof()));
         G2Lines none = G2Lines(makeAddr("no code"));
         vm.expectRevert();
-        new ApkVerifier(vk, sigVerifier, none);
+        new ApkVerifier(vk, sigVerifier, none, tables);
     }
 
     function test_registerKeysetCommitment() public {
-        ApkVerifier fresh = new ApkVerifier(ApkFixtures.vk(), sigVerifier, g2Lines);
+        ApkVerifier fresh = new ApkVerifier(ApkFixtures.vk(), sigVerifier, g2Lines, tables);
         vm.expectEmit(address(fresh));
         emit KeysetCommitmentRegistered(hash);
         assertTrue(fresh.registerKeysetCommitment(ApkFixtures.keysetCommitment()));
@@ -146,8 +147,8 @@ contract ApkVerifierTest is Test {
         verifier.verifyAggKey(hash, ApkFixtures.apk(), ApkFixtures.bitmask(), new bytes(1247));
     }
 
-    /// Each of the proof's five points replaced by (-1, 0) of order 2, (0, 1) of order 3 (both rejected when their table
-    /// is built) and by the identity.
+    /// Each of the proof's five points replaced by (-1, 0) of order 2, (0, 1) of order 3 and the identity: the proof's
+    /// subgroup check (`Apk._proofInG1`) turns each into `false` before any MSM table is built.
     function test_verifyAggKeyRejectsSmallOrderPoints() public {
         bytes[3] memory pts;
         pts[0] = abi.encodePacked(_pMinus1(), new bytes(96));
@@ -160,7 +161,6 @@ contract ApkVerifierTest is Test {
                 for (uint256 k = 0; k < 192; k++) {
                     proof[offs[i] + k] = pts[j][k];
                 }
-                if (j < 2) vm.expectRevert("Msm: low order");
                 bool ok = verifier.verifyAggKey(hash, ApkFixtures.apk(), ApkFixtures.bitmask(), proof);
                 assertFalse(ok);
             }

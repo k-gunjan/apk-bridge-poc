@@ -3,6 +3,7 @@ pragma solidity ^0.8.30;
 
 import {IApkVerifier} from "./IApkVerifier.sol";
 import {Apk, Installed, Keyset} from "./apk/Apk.sol";
+import {BitmaskTables} from "./common/poly/BitmaskSum.sol";
 import {Kzg, VerifierKey} from "./apk/pcs/Kzg.sol";
 import {G2Lines} from "./common/bw6767/G2Lines.sol";
 
@@ -26,6 +27,7 @@ import {G2Lines} from "./common/bw6767/G2Lines.sol";
 /// The verifier key and the registered keyset commitments are stored decoded.
 abstract contract ApkVerifierBase is IApkVerifier {
     G2Lines public immutable g2Lines;
+    BitmaskTables public immutable bitmaskTables;
 
     /// The line tables of g2 and of tau g2. Immutables cannot be arrays.
     address private immutable g20;
@@ -38,8 +40,9 @@ abstract contract ApkVerifierBase is IApkVerifier {
     VerifierKey private vk;
     /// keccak256 of the keyset commitment's bytes => the commitment decoded, with its domain constants.
     mapping(bytes32 => Keyset) private keysets;
-
-    constructor(bytes memory vkBytes, G2Lines g2Lines_) {
+    constructor(bytes memory vkBytes, G2Lines g2Lines_, BitmaskTables bitmaskTables_) {
+        require(address(bitmaskTables_).code.length != 0, "ApkVerifier: no bitmask tables");
+        bitmaskTables = bitmaskTables_;
         vk = Kzg.decodeVk(vkBytes);
         g2Lines = g2Lines_;
         address[3] memory t = g2Lines_.linesOf(Kzg.vkPointHash(vkBytes, 1));
@@ -80,6 +83,7 @@ abstract contract ApkVerifierBase is IApkVerifier {
         Keyset storage k = keysets[keysetCommitmentHash];
         require(k.domain.n != 0, "ApkVerifier: keyset not registered");
         Installed memory s = Apk.prepare(vk, _lines(), k);
+        s.tables = bitmaskTables;
         return Apk.verifySimple(s, apkG1, bitmask, proof);
     }
 

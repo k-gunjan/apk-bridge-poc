@@ -3,6 +3,7 @@ pragma solidity ^0.8.30;
 
 import "../math/ModExp.sol";
 import "../bw6767/Fr381.sol";
+import {BitmaskTables} from "./BitmaskSum.sol";
 
 /// @dev A multiplicative subgroup of Fr381* of order n. BLS12-381's base field has two-adicity 1, so n is
 /// not a power of two: it is one of APK381_DOMAIN_SIZES.
@@ -88,14 +89,31 @@ library DomainLib {
     }
 
     /// @dev Z = zeta^n - 1, L_0(zeta), L_{n-1}(zeta), zeta - omega^-1, zeta * omega, and the bitmask polynomial
-    /// at zeta: b(zeta) = Z/n * sum over set bits i of 1 / (zeta * omega^-i - 1).
-    /// Reverts if zeta is a root of unity of the checked rows.
-    function evaluate(Domain memory d, Fr memory zeta, bytes memory mask, uint256 k)
+    /// at zeta, b(zeta) = Z/n * sum over set bits i of omega^i / (zeta - omega^i). With S = the sum over the set bits
+    /// of 1 / (zeta - omega^i) and m set bits, that is Z/n (zeta S - m). With a table of the omega^i (`omegas`, see
+    /// `BitmaskSum`) and more than n/2 bits set, S comes from the rows not set: the sum over all n rows is
+    /// n zeta^(n-1) / Z, so b(zeta) = zeta^n - Z/n (zeta S' + m), S' the sum over the other rows.
+    /// Reverts if zeta is a root of unity of a summed row, or 1, or omega^-1.
+    function evaluate(Domain memory d, Fr memory zeta, bytes memory mask, uint256 k, BitmaskTables tables)
         internal
         view
         returns (Lagrange memory l, Fr memory bZeta)
     {
-        (Fr memory num, Fr memory den) = _bitmaskSum(d, zeta, mask, k);
+        (Fr memory zetaS, Fr memory den, uint256 m, bool complement) = tables.zetaSum(zeta, mask, k, d);
+        (l, den) = _lagrange(d, zeta, den);
+        zetaS = Fr381.mul(zetaS, den);
+        // Z/n (zeta S - m), or zeta^n - Z/n (zeta S' + m) with zeta^n = Z + 1
+        zetaS = complement ? Fr381.add(zetaS, Fr381.fromUint(m)) : Fr381.sub(zetaS, Fr381.fromUint(m));
+        bZeta = Fr381.mul(Fr381.mul(l.vanishing, d.nInv), zetaS);
+        if (complement) bZeta = Fr381.sub(Fr381.add(l.vanishing, Fr381.one()), bZeta);
+    }
+
+    /// @dev The Lagrange data at zeta, and 1 / den in the same batch inversion.
+    function _lagrange(Domain memory d, Fr memory zeta, Fr memory den)
+        private
+        view
+        returns (Lagrange memory l, Fr memory denInv)
+    {
         Fr memory one = Fr381.one();
         Fr[] memory dens = new Fr[](3);
         dens[0] = Fr381.sub(zeta, one);
@@ -108,44 +126,9 @@ library DomainLib {
         l.lLast = Fr381.mul(zOverN, invs[1]);
         l.zetaMinusOmegaInv = Fr381.sub(zeta, d.omegaInv);
         l.zetaOmega = Fr381.mul(zeta, d.omega);
-        bZeta = Fr381.mul(zOverN, Fr381.mul(num, invs[2]));
+        denInv = invs[2];
     }
 
-    /// @dev The sum over set bits i of 1 / (zeta * omega^-i - 1) as a fraction num / den, so that the loop needs no
-    /// inversion. Each step's temporaries are freed: memory does not grow with k. den is zero if a term's
-    /// denominator is, which makes `evaluate`'s inversion revert.
-    function _bitmaskSum(Domain memory d, Fr memory zeta, bytes memory mask, uint256 k)
-        private
-        view
-        returns (Fr memory num, Fr memory den)
-    {
-        Fr memory one = Fr381.one();
-        num = Fr381.zero();
-        den = Fr381.one();
-        Fr memory acc = Fr(zeta.hi, zeta.lo);
-        uint256 m0;
-        assembly ("memory-safe") {
-            m0 := mload(0x40)
-        }
-        for (uint256 i = 0; i < k; i++) {
-            if ((uint8(mask[i >> 3]) >> (i & 7)) & 1 == 1) {
-                // num / den + 1 / t = (num t + den) / (den t)
-                Fr memory t = Fr381.sub(acc, one);
-                _set(num, Fr381.add(Fr381.mul(num, t), den));
-                _set(den, Fr381.mul(den, t));
-            }
-            _set(acc, Fr381.mul(acc, d.omegaInv));
-            assembly ("memory-safe") {
-                mstore(0x40, m0)
-            }
-        }
-    }
-
-    function _set(Fr memory dst, Fr memory src) private pure {
-        (dst.hi, dst.lo) = (src.hi, src.lo);
-    }
-
-    /// @dev (r - 1) / n as a two-word integer; reverts unless n divides r - 1.
     function _rMinus1DivBy(uint256 n) private pure returns (uint256 qhi, uint256 qlo) {
         uint256 hi = Fr381.R_HI;
         uint256 lo = Fr381.R_LO - 1;

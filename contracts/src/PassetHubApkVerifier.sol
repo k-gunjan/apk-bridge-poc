@@ -4,6 +4,7 @@ pragma solidity ^0.8.30;
 import {ApkVerifierBase} from "./ApkVerifierBase.sol";
 import {IBlsAggSigVerifier} from "./IBlsAggSigVerifier.sol";
 import {G2Lines} from "./common/bw6767/G2Lines.sol";
+import {BitmaskTables} from "./common/poly/BitmaskSum.sol";
 
 /// APK-381 verifier for chains without the EIP-2537 precompiles, such as Polkadot Hub, with the signature check of
 /// `PassetHubBlsAggSigVerifier`. There, deploy it linked to the libraries of src/passethub/bw6767, which have the same functions as
@@ -22,8 +23,8 @@ contract PassetHubApkVerifier is ApkVerifierBase {
     /// `sigId` or `keyId` of the checks that passed.
     mapping(bytes32 => bool) public checked;
 
-    constructor(bytes memory vkBytes, IBlsAggSigVerifier sigVerifier_, G2Lines g2Lines_)
-        ApkVerifierBase(vkBytes, g2Lines_)
+    constructor(bytes memory vkBytes, IBlsAggSigVerifier sigVerifier_, G2Lines g2Lines_, BitmaskTables bitmaskTables_)
+        ApkVerifierBase(vkBytes, g2Lines_, bitmaskTables_)
     {
         require(address(sigVerifier_).code.length != 0, "ApkVerifier: no sig verifier");
         sigVerifier = sigVerifier_;

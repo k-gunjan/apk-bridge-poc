@@ -8,6 +8,10 @@ interface IG2Lines {
     function build(bytes calldata point) external;
 }
 
+interface IBitmaskTables {
+    function build(uint256 n) external returns (bool);
+}
+
 interface IBeefyClient {
     function apkVerifier() external view returns (address);
     function setKeysetCommitment(uint64 setId, bytes calldata keysetCommitment) external;
@@ -18,6 +22,7 @@ interface IBeefyClient {
 interface IVerifier {
     function checkAggSig(bytes calldata, bytes calldata, bytes calldata, bytes calldata) external returns (bool);
     function checkAggKey(bytes32, bytes calldata, bytes calldata, bytes calldata) external returns (bool);
+    function bitmaskTables() external view returns (address);
 }
 
 /// The config (deploy/<net>.json, named by CONFIG) and the signer, for both scripts.
@@ -73,6 +78,10 @@ contract Deploy is Base {
         _create(_code("HubMsm.sol/HubMsm"), "");
     }
 
+    function BitmaskTables(string calldata) external {
+        _create(_code("BitmaskSum.sol/BitmaskTables"), "");
+    }
+
     function HubG2Lines(string calldata) external {
         _create(_code("HubG2Lines.sol/HubG2Lines"), "");
     }
@@ -91,7 +100,7 @@ contract Deploy is Base {
         bytes memory vk = bytes.concat(vm.parseJsonBytes(setup, ".verifier_key.g1"), g2, tauG2);
         string memory code = _code("PassetHubApkVerifier.sol/PassetHubApkVerifier");
         code = _link(_link(code, PAIRING, _child(p, "HubPairing")), MSM, _child(p, "HubMsm"));
-        _create(code, abi.encode(vk, _child(p, "PassetHubBlsAggSigVerifier"), lines));
+        _create(code, abi.encode(vk, _child(p, "PassetHubBlsAggSigVerifier"), lines, _child(p, "BitmaskTables")));
     }
 
     /// The broadcasting account becomes the owner: the relayer must sign with the same key.
@@ -135,10 +144,21 @@ contract Deploy is Base {
 /// One transaction of the relay, from a tx data file (the config's txData: a generated fixture or a copy of a relayer
 /// tx_data file, in test/fixtures), to the BeefyClient of the config and its verifier.
 contract Tx is Base {
+    /// Also builds the bitmask table of the keyset's domain size first (one transaction per missing chunk, none if
+    /// it exists): proofs verify without it, at a higher cost. A verifier deployed before `BitmaskTables` has none.
     function keyset(string calldata file) external {
         string memory j = vm.readFile(file);
+        bytes memory kc = vm.parseJsonBytes(j, ".keysetCommitment");
+        IBitmaskTables t;
+        try IVerifier(_client().apkVerifier()).bitmaskTables() returns (address a) {
+            t = IBitmaskTables(a);
+        } catch {}
         _broadcast();
-        _client().setKeysetCommitment(uint64(vm.parseJsonUint(j, ".setId")), vm.parseJsonBytes(j, ".keysetCommitment"));
+        if (address(t) != address(0)) {
+            uint256 n = _domainSize(kc);
+            while (!t.build(n)) {}
+        }
+        _client().setKeysetCommitment(uint64(vm.parseJsonUint(j, ".setId")), kc);
     }
 
     function sig(string calldata file) external {
@@ -164,6 +184,13 @@ contract Tx is Base {
             .submit(
                 _b(j, "beefyCommitment"), _b(j, "apkG1"), _b(j, "apkG2"), _b(j, "asigG1"), _b(j, "bitmask"), _b(j, "proof")
             );
+    }
+
+    /// The domain_size u64 of a keyset commitment: bytes 384..391, the high half of the last 16 bytes of its word at 368.
+    function _domainSize(bytes memory kc) internal pure returns (uint256 n) {
+        assembly {
+            n := and(shr(64, mload(add(kc, add(0x20, 368)))), 0xffffffffffffffff)
+        }
     }
 
     function _client() internal view returns (IBeefyClient) {

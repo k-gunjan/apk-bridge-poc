@@ -7,7 +7,7 @@ import {ApkVerifier} from "../src/ApkVerifier.sol";
 import {BlsAggSigVerifier} from "../src/BlsAggSigVerifier.sol";
 import {IApkVerifier} from "../src/IApkVerifier.sol";
 import {Bls12381} from "../src/Bls12381.sol";
-import {TestLines} from "./TestLines.sol";
+import {TestLines, BitmaskTables} from "./TestLines.sol";
 import {ApkFixtures} from "./fixtures/ApkFixtures.sol";
 
 /// A verifier whose answers the test sets, so the client's own checks can be tested without proofs.
@@ -337,11 +337,12 @@ contract BeefyClientTest is BeefyClientBase {
 
 /// The client with the real verifier, on a signed commitment and APK proof from the Rust fixture.
 contract BeefyClientApkTest is BeefyClientBase {
+    BitmaskTables tables = new BitmaskTables();
     BeefyClient client;
     ApkVerifier verifier;
 
     function setUp() public {
-        verifier = new ApkVerifier(ApkFixtures.vk(), new BlsAggSigVerifier(), TestLines.forVk(ApkFixtures.vk()));
+        verifier = new ApkVerifier(ApkFixtures.vk(), new BlsAggSigVerifier(), TestLines.forVk(ApkFixtures.vk()), tables);
         client = new BeefyClient(owner, verifier);
         vm.startPrank(owner);
         client.setKeysetCommitment(ApkFixtures.setId(), ApkFixtures.keysetCommitment());

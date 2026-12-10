@@ -17,6 +17,8 @@ struct Installed {
     KeysetCommitment keysetCommitment;
     Domain domain;
     Transcript prefix;
+    /// @dev The tables of omega^i and the bitmask sum.
+    BitmaskTables tables;
 }
 
 /// @dev A keyset commitment that passed `checkKeysetCommitment`, decoded, with its domain constants.
@@ -98,15 +100,14 @@ library Apk {
         view
         returns (bool)
     {
-        uint256 k = s.keysetCommitment.keysetSize;
-        require(_validMask(mask, k), "Apk: bitmask");
+        require(_validMask(mask, s.keysetCommitment.keysetSize), "Apk: bitmask");
         (Fr memory ax, Fr memory ay) = _decodeApk(apk);
         SimpleProof memory p = ApkProofLib.decodeProof(proofBytes);
         // Check if its safe otherwise restore it.
         if (!_proofInG1(p)) return false;
 
         Challenges memory ch = challenges(s, ax, ay, mask, p);
-        (Lagrange memory l, Fr memory b) = DomainLib.evaluate(s.domain, ch.zeta, mask, k);
+        (Lagrange memory l, Fr memory b) = DomainLib.evaluate(s.domain, ch.zeta, mask, s.keysetCommitment.keysetSize, s.tables);
         AffineEvals memory e = AffineEvals(p.keyX, p.keyY, p.psX, p.psY);
 
         bool openings = _openings(s, p, ch, e, l, b);
