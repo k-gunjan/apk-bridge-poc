@@ -53,6 +53,7 @@ abstract contract Base is Script {
 contract Deploy is Base {
     string constant PAIRING381 = "src/passethub/bls12381/Pairing381.sol:Pairing381";
     string constant HUB_FINAL_EXP = "src/passethub/bw6767/HubFinalExp.sol:HubFinalExp";
+    string constant FINAL_EXP = "src/common/bw6767/FinalExp.sol:FinalExp";
     // The verifier is compiled against Pairing and Msm; HubPairing and HubMsm have the same functions.
     string constant PAIRING = "src/common/bw6767/Pairing.sol:Pairing";
     string constant MSM = "src/common/bw6767/Msm.sol:Msm";
@@ -86,21 +87,63 @@ contract Deploy is Base {
         _create(_code("HubG2Lines.sol/HubG2Lines"), "");
     }
 
-    /// Builds the line tables of the setup's vk in the HubG2Lines child first (up to 3 transactions per G2 point; none
-    /// if they exist), since the constructor reads them.
+    function BlsAggSigVerifier(string calldata) external {
+        _create(_code("BlsAggSigVerifier.sol/BlsAggSigVerifier"), "");
+    }
+
+    function FinalExp(string calldata) external {
+        _create(_code("FinalExp.sol/FinalExp"), "");
+    }
+
+    function Pairing(string calldata p) external {
+        _create(_link(_code("Pairing.sol/Pairing"), FINAL_EXP, _child(p, "FinalExp")), "");
+    }
+
+    function Msm(string calldata) external {
+        _create(_code("Msm.sol/Msm"), "");
+    }
+
+    function G2Lines(string calldata) external {
+        _create(_code("G2Lines.sol/G2Lines"), "");
+    }
+
+    /// chain evm: EIP-2537 signature check, modexp BW6-767 kernel.
+    function ApkVerifier(string calldata p) external {
+        _apkVerifier(p, "ApkVerifier", "Pairing", "Msm", "BlsAggSigVerifier", "G2Lines");
+    }
+
+    /// chain passethub: precompile-free signature check, Montgomery BW6-767 kernel.
     function PassetHubApkVerifier(string calldata p) external {
+        _apkVerifier(p, "PassetHubApkVerifier", "HubPairing", "HubMsm", "PassetHubBlsAggSigVerifier", "HubG2Lines");
+    }
+
+    /// The vk's line tables are built in the lines child first (up to 3 transactions per G2 point; none if they
+    /// exist), since the constructor reads them. Both verifiers are compiled against Pairing and Msm.
+    function _apkVerifier(
+        string calldata p,
+        string memory name,
+        string memory pairing,
+        string memory msm,
+        string memory sig,
+        string memory linesNode
+    ) internal {
+        address lines = _child(p, linesNode);
+        bytes memory vk = _buildLines(IG2Lines(lines));
+        string memory code = _code(string.concat(name, ".sol/", name));
+        code = _link(_link(code, PAIRING, _child(p, pairing)), MSM, _child(p, msm));
+        _create(code, abi.encode(vk, _child(p, sig), lines, _child(p, "BitmaskTables")));
+    }
+
+    /// Builds the setup vk's tables in `lines`; returns the vk.
+    function _buildLines(IG2Lines lines) internal returns (bytes memory) {
         string memory setup = vm.readFile(vm.parseJsonString(config, ".setup"));
         bytes memory g2 = vm.parseJsonBytes(setup, ".verifier_key.g2");
         bytes memory tauG2 = vm.parseJsonBytes(setup, ".verifier_key.tau_g2");
-        IG2Lines lines = IG2Lines(_child(p, "HubG2Lines"));
         _broadcast();
         while (!lines.isBuilt(keccak256(g2))) lines.build(g2);
         while (!lines.isBuilt(keccak256(tauG2))) lines.build(tauG2);
         vm.stopBroadcast();
-        bytes memory vk = bytes.concat(vm.parseJsonBytes(setup, ".verifier_key.g1"), g2, tauG2);
-        string memory code = _code("PassetHubApkVerifier.sol/PassetHubApkVerifier");
-        code = _link(_link(code, PAIRING, _child(p, "HubPairing")), MSM, _child(p, "HubMsm"));
-        _create(code, abi.encode(vk, _child(p, "PassetHubBlsAggSigVerifier"), lines, _child(p, "BitmaskTables")));
+        return bytes.concat(vm.parseJsonBytes(setup, ".verifier_key.g1"), g2, tauG2);
     }
 
     /// The broadcasting account becomes the owner: the relayer must sign with the same key.
@@ -108,7 +151,12 @@ contract Deploy is Base {
         _broadcast();
         (, address owner,) = vm.readCallers();
         vm.stopBroadcast();
-        _create(_code("BeefyClient.sol/BeefyClient"), abi.encode(owner, _child(p, "PassetHubApkVerifier")));
+        string memory v = _eq(vm.parseJsonString(config, ".chain"), "evm") ? "ApkVerifier" : "PassetHubApkVerifier";
+        _create(_code("BeefyClient.sol/BeefyClient"), abi.encode(owner, _child(p, v)));
+    }
+
+    function _eq(string memory a, string memory b) internal pure returns (bool) {
+        return keccak256(bytes(a)) == keccak256(bytes(b));
     }
 
     function _child(string memory p, string memory name) internal view returns (address) {
