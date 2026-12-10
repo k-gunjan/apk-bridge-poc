@@ -99,20 +99,55 @@ library Apk {
         view
         returns (bool)
     {
-        require(_validMask(mask, s.keysetCommitment.keysetSize), "Apk: bitmask");
-        (Fr memory ax, Fr memory ay) = _decodeApk(apk);
+        (Fr memory ax, Fr memory ay) = inputs(s, apk, mask);
         SimpleProof memory p = ApkProofLib.decodeProof(proofBytes);
-        if (!_proofInG1(p)) return false;
+        if (!proofInG1(p, 0, 5)) return false;
+        (bool ok, LinearPair memory q, Fr memory c) = constraints(s, ax, ay, mask, p);
+        if (!ok) return false;
+        (Pt memory acc, Pt memory proof) = Kzg.accumulateLinear(s.vk, q, c);
+        return Kzg.verifyAccumulated(s.lines, acc, proof);
+    }
 
+    /// @dev The apk, decoded, after a check of the bitmask's length and padding. Reverts on a malformed input.
+    function inputs(Installed memory s, bytes memory apk, bytes memory mask) internal pure returns (Fr memory, Fr memory) {
+        require(_validMask(mask, s.keysetCommitment.keysetSize), "Apk: bitmask");
+        return _decodeApk(apk);
+    }
+
+    /// @dev `proof_points_in_g1` for the points from..to - 1 of ps0, ps1, q, wProof, rProof.
+    function proofInG1(SimpleProof memory p, uint256 from, uint256 to) internal view returns (bool) {
+        Pt[5] memory ps = [p.ps0, p.ps1, p.q, p.wProof, p.rProof];
+        for (uint256 i = from; i < to; i++) {
+            if (!Subgroup.isInG1(ps[i])) return false;
+        }
+        return true;
+    }
+
+    /// @dev All of `verify_simple` but the G1 checks and the pairing: false if the constraints do not hold, else the
+    /// KZG claims and the batching challenge c for `Kzg.accumulateLinear`.
+    function constraints(Installed memory s, Fr memory ax, Fr memory ay, bytes memory mask, SimpleProof memory p)
+        internal
+        view
+        returns (bool, LinearPair memory q, Fr memory c)
+    {
         Challenges memory ch = challenges(s, ax, ay, mask, p);
         (Lagrange memory l, Fr memory b) = DomainLib.evaluate(s.domain, ch.zeta, mask, s.keysetCommitment.keysetSize, s.tables);
         AffineEvals memory e = AffineEvals(p.keyX, p.keyY, p.psX, p.psY);
-
-        bool openings = _openings(s, p, ch, e, l, b);
-
         (Fr memory hx, Fr memory hy) = AffineAddition.apkPlusSeed(ax, ay);
         Fr memory w = AffineAddition.aggregate(AffineAddition.constraints(e, b, l, hx, hy), ch.phi);
-        return openings && Fr381.eq(Fr381.add(p.rZetaOmega, w), Fr381.mul(p.qZeta, l.vanishing));
+        if (!Fr381.eq(Fr381.add(p.rZetaOmega, w), Fr381.mul(p.qZeta, l.vanishing))) return (false, q, c);
+        q = _claims(s, p, ch);
+        q.x1 = l.zetaOmega;
+        (q.b[2], q.b[3]) = AffineAddition.linearization(e, b, ch.phi, l.zetaMinusOmegaInv);
+        return (true, q, Fr381.fromUint(ch.c));
+    }
+
+    /// @dev The points of `constraints`' claims, for `Kzg.linearPoints`; the scalars are left zero.
+    function claimPoints(Installed memory s, SimpleProof memory p) internal pure returns (LinearPair memory q) {
+        q.bases = new Pt[](5);
+        (q.bases[0], q.bases[1], q.bases[2], q.bases[3], q.bases[4]) =
+            (s.keysetCommitment.pks0, s.keysetCommitment.pks1, p.ps0, p.ps1, p.q);
+        (q.pi0, q.pi1) = (p.wProof, p.rProof);
     }
 
     /// @dev The transcript flow of `Verifier::restore_challenges`.
@@ -144,23 +179,6 @@ library Apk {
         ch.c = TranscriptLib.readRngU128(TranscriptLib.challenge(t, "fiat_shamir_rng"));
     }
 
-    /// @dev The batched KZG check of the claims at zeta, folded with the nus, and the linearisation polynomial
-    /// r = s0 ps0 + s1 ps1 at zeta * omega.
-    function _openings(
-        Installed memory s,
-        SimpleProof memory p,
-        Challenges memory ch,
-        AffineEvals memory e,
-        Lagrange memory l,
-        Fr memory b
-    ) private view returns (bool) {
-        LinearPair memory q = _claims(s, p, ch);
-        q.x1 = l.zetaOmega;
-        (q.b[2], q.b[3]) = AffineAddition.linearization(e, b, ch.phi, l.zetaMinusOmegaInv);
-        (Pt memory acc, Pt memory proof) = Kzg.accumulateLinear(s.vk, q, Fr381.fromUint(ch.c));
-        return Kzg.verifyAccumulated(s.lines, acc, proof);
-    }
-
     /// @dev The five commitments opened at zeta (keyset x, y, partial sums x, y, quotient), folded with the nus, and
     /// the linearisation polynomial at zeta * omega. `x1` and the linearisation scalars `b[2]`, `b[3]` are left
     /// for the caller.
@@ -169,9 +187,7 @@ library Apk {
         view
         returns (LinearPair memory q)
     {
-        q.bases = new Pt[](5);
-        (q.bases[0], q.bases[1], q.bases[2], q.bases[3], q.bases[4]) =
-            (s.keysetCommitment.pks0, s.keysetCommitment.pks1, p.ps0, p.ps1, p.q);
+        q = claimPoints(s, p);
         Fr[5] memory ys = [p.keyX, p.keyY, p.psX, p.psY, p.qZeta];
         q.a = new Fr[](5);
         q.b = new Fr[](5);
@@ -181,14 +197,8 @@ library Apk {
             q.b[i] = Fr381.zero();
             q.y0 = Fr381.add(q.y0, Fr381.mul(ys[i], ch.nus[i]));
         }
-        (q.x0, q.pi0) = (ch.zeta, p.wProof);
-        (q.y1, q.pi1) = (p.rZetaOmega, p.rProof);
-    }
-
-    /// @dev apk-proofs `proof_points_in_g1`.
-    function _proofInG1(SimpleProof memory p) private view returns (bool) {
-        return Subgroup.isInG1(p.ps0) && Subgroup.isInG1(p.ps1) && Subgroup.isInG1(p.q) && Subgroup.isInG1(p.wProof)
-            && Subgroup.isInG1(p.rProof);
+        q.x0 = ch.zeta;
+        q.y1 = p.rZetaOmega;
     }
 
     function _draw(Transcript memory t, bytes memory label) private pure returns (Fr memory) {

@@ -93,27 +93,59 @@ library Kzg {
         view
         returns (Pt memory acc, Pt memory proof)
     {
+        Fr[] memory ks = linearScalars(q, c);
+        return Msm.msm2(linearPoints(vk, q), ks, proofScalars(ks.length, c));
+    }
+
+    /// @dev The msm's points: the bases, g1, pi_0 and pi_1.
+    function linearPoints(VerifierKey memory vk, LinearPair memory q) internal pure returns (Pt[] memory ps) {
         uint256 n = q.bases.length;
-        require(q.a.length == n && q.b.length == n, "Kzg: combination length");
-        Pt[] memory ps = new Pt[](n + 3);
-        Fr[] memory ks = new Fr[](n + 3);
-        Fr[] memory ls = new Fr[](n + 3);
+        ps = new Pt[](n + 3);
         for (uint256 i = 0; i < n; i++) {
             ps[i] = q.bases[i];
+        }
+        (ps[n], ps[n + 1], ps[n + 2]) = (vk.g1, q.pi0, q.pi1);
+    }
+
+    /// @dev The scalars of acc for `linearPoints`.
+    function linearScalars(LinearPair memory q, Fr memory c) internal view returns (Fr[] memory ks) {
+        uint256 n = q.bases.length;
+        require(q.a.length == n && q.b.length == n, "Kzg: combination length");
+        ks = new Fr[](n + 3);
+        for (uint256 i = 0; i < n; i++) {
             ks[i] = Fr381.neg(Fr381.add(q.a[i], Fr381.mul(c, q.b[i])));
         }
-        (ps[n], ks[n]) = (vk.g1, Fr381.add(q.y0, Fr381.mul(c, q.y1)));
-        (ps[n + 1], ks[n + 1], ls[n + 1]) = (q.pi0, Fr381.neg(q.x0), Fr381.one());
-        (ps[n + 2], ks[n + 2], ls[n + 2]) = (q.pi1, Fr381.neg(Fr381.mul(c, q.x1)), c);
-        return Msm.msm2(ps, ks, ls);
+        ks[n] = Fr381.add(q.y0, Fr381.mul(c, q.y1));
+        ks[n + 1] = Fr381.neg(q.x0);
+        ks[n + 2] = Fr381.neg(Fr381.mul(c, q.x1));
+    }
+
+    /// @dev The scalars of proof for `m` points: 1 for pi_0 and c for pi_1, the last two.
+    function proofScalars(uint256 m, Fr memory c) internal pure returns (Fr[] memory ls) {
+        ls = new Fr[](m);
+        for (uint256 i = 0; i < m - 2; i++) {
+            ls[i] = Fr381.zero();
+        }
+        (ls[m - 2], ls[m - 1]) = (Fr381.one(), c);
     }
 
     /// @dev e(acc, g2) e(proof, tau g2) == 1. `lines`: the line tables of g2 and of tau g2, see `Pairing.pairingCheck`.
     function verifyAccumulated(address[] memory lines, Pt memory acc, Pt memory proof) internal view returns (bool) {
-        Pt[] memory ps = new Pt[](2);
-        ps[0] = acc;
-        ps[1] = proof;
-        return Pairing.pairingCheck(ps, lines);
+        return Pairing.pairingCheck(_pair(acc, proof), lines);
+    }
+
+    /// @dev The Miller loop of `verifyAccumulated`; `Pairing.isOne` of it is the result.
+    function millerAccumulated(address[] memory lines, Pt memory acc, Pt memory proof)
+        internal
+        view
+        returns (Fq6 memory)
+    {
+        return Pairing.miller(_pair(acc, proof), lines);
+    }
+
+    function _pair(Pt memory acc, Pt memory proof) private pure returns (Pt[] memory ps) {
+        ps = new Pt[](2);
+        (ps[0], ps[1]) = (acc, proof);
     }
 
     /// @dev Checks the opening proofs of an apk proof against raw vk and proof bytes.

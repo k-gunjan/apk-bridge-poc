@@ -36,6 +36,18 @@ library HubPairing {
         return HubFinalExp.isOne(millerLoop(ps, lines));
     }
 
+    /// @dev `millerLoop` in a call frame of its own.
+    function miller(Pt[] memory ps, address[] memory lines) public view returns (Fq6 memory) {
+        return millerLoop(ps, lines);
+    }
+
+    /// @dev True if the final exponentiation of f is 1: `pairingCheck` of the pairs `miller` took.
+    function isOne(Fq6 memory f) public view returns (bool) {
+        // `HubFinalExp` is a linked library of ours, not an untrusted contract.
+        // forge-lint: disable-next-line(calls-loop)
+        return HubFinalExp.isOne(f);
+    }
+
     /// @dev The Miller loop's value up to a factor in Fq3, which the final exponentiation removes. Needs a call frame of
     /// its own. A P at infinity, (0, 0), makes every line 1.
     function millerLoop(Pt[] memory ps, address[] memory lines) internal view returns (Fq6 memory) {
