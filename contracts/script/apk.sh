@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Deploys the contract tree of deploy/<net>.json, or checks or sends one relay transaction to its BeefyClient.
+# The config's "chain" picks the verifiers: evm (EIP-2537 precompiles, ApkVerifier) or passethub (precompile-free,
+# PassetHubApkVerifier); the tree under BeefyClient must use that chain's names.
 #
 #   script/apk.sh deploy <net>                                 nodes with "deploy": true, children first
 #   script/apk.sh reset  <net>                                 every node back to "deploy": true (a new anvil)
@@ -14,7 +16,7 @@
 # (ETH_KEYSTORE_ACCOUNT; password file ETH_PASSWORD, asked for if unset), or SENDER=<unlocked anvil account>.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ $# -ge 2 ] || { sed -n 3,13p "$0"; exit 1; }
+[ $# -ge 2 ] || { sed -n 3,15p "$0"; exit 1; }
 CMD=$1
 NET=$2
 export CONFIG=deploy/$NET.json
@@ -23,6 +25,21 @@ RPC=$(jq -r .rpc "$CONFIG")
 FLAGS=($(jq -r '.forgeFlags[]' "$CONFIG"))
 LOG=broadcast/apk-$NET.log
 die() { echo "$*" >&2; exit 1; }
+
+CHAIN=$(jq -r '.chain // empty' "$CONFIG")
+case $CHAIN in
+evm) V=ApkVerifier SIG=BlsAggSigVerifier LINES=G2Lines OTHER=PassetHubApkVerifier ;;
+passethub) V=PassetHubApkVerifier SIG=PassetHubBlsAggSigVerifier LINES=HubG2Lines OTHER=ApkVerifier ;;
+*) die "$CONFIG: chain must be evm or passethub, not '$CHAIN'" ;;
+esac
+VP=.BeefyClient.$V
+jq -e "$VP.$SIG and $VP.$LINES and $VP.BitmaskTables and (.BeefyClient.$OTHER | not)" "$CONFIG" >/dev/null ||
+	die "$CONFIG: chain $CHAIN needs BeefyClient.$V with $SIG, $LINES and BitmaskTables (and no $OTHER)"
+if [ "$CMD" != reset ] && [ "$CHAIN" = evm ]; then
+	# G1ADD of two points at infinity: 128 zero bytes where EIP-2537 exists, nothing (or an error) where it does not.
+	r=$(cast call 0x000000000000000000000000000000000000000b "0x$(printf '%0512d' 0)" --rpc-url "$RPC" 2>/dev/null || true)
+	[ ${#r} = 258 ] || die "no EIP-2537 precompiles at $RPC: use chain passethub"
+fi
 
 WALLET=()
 if [ -z "${PRIVATE_KEY:-}${MNEMONIC:-}" ]; then
@@ -111,17 +128,17 @@ deploy() {
 		echo "$name  $a  gas $((g))$([ $n = 0 ] || echo "  (+ $n line-table txs, gas $lines)")"
 	done
 	# The links each parent holds, against the tree; and the vk's line tables, written to the tree for reading.
-	local v=.BeefyClient.PassetHubApkVerifier
+	local v=$VP
 	assert_addr() { [ "$(tr A-F a-f <<<"$2")" = "$(tr A-F a-f <<<"$3")" ] || die "$1 is $2 on chain, $3 in $CONFIG"; }
 	assert_addr BeefyClient.apkVerifier "$(call "$(addr .BeefyClient)" 'apkVerifier()(address)')" "$(addr $v)"
-	assert_addr verifier.sigVerifier "$(call "$(addr $v)" 'sigVerifier()(address)')" "$(addr $v.PassetHubBlsAggSigVerifier)"
-	assert_addr verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.HubG2Lines)"
+	assert_addr verifier.sigVerifier "$(call "$(addr $v)" 'sigVerifier()(address)')" "$(addr $v.$SIG)"
+	assert_addr verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.$LINES)"
 	assert_addr verifier.bitmaskTables "$(call "$(addr $v)" 'bitmaskTables()(address)')" "$(addr $v.BitmaskTables)"
 	local setup g2 tau
 	setup=$(jq -r .setup "$CONFIG")
-	g2=$(call "$(addr $v.HubG2Lines)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.g2 "$setup")")")
-	tau=$(call "$(addr $v.HubG2Lines)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.tau_g2 "$setup")")")
-	jq --arg g2 "$g2" --arg tau "$tau" "$v.HubG2Lines.tables = {g2: (\$g2 | ltrimstr(\"[\") | rtrimstr(\"]\") | split(\", \")),
+	g2=$(call "$(addr $v.$LINES)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.g2 "$setup")")")
+	tau=$(call "$(addr $v.$LINES)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.tau_g2 "$setup")")")
+	jq --arg g2 "$g2" --arg tau "$tau" "$v.$LINES.tables = {g2: (\$g2 | ltrimstr(\"[\") | rtrimstr(\"]\") | split(\", \")),
 		tau_g2: (\$tau | ltrimstr(\"[\") | rtrimstr(\"]\") | split(\", \"))}" "$CONFIG" >"$CONFIG.tmp"
 	mv "$CONFIG.tmp" "$CONFIG"
 	echo "links and line tables checked; for the relayer: APK_CONTRACT_ADDRESS=$(addr .BeefyClient)"
