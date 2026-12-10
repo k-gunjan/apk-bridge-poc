@@ -42,7 +42,9 @@ use std::future::Future;
 use serde::{Deserialize, Serialize};
 use subxt_rpcs::{RpcClient, client::rpc_params};
 
-/// How long [`RpcSink::connect`] waits for the connection.
+pub mod solidity;
+
+/// How long [`RpcSink::connect`] and [`solidity::SoliditySink::connect`] wait for the connection.
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// JSON-RPC method: set the verifier key (`(g1, g2, τ·g2)` on BW6-767). Params: `["0x…"]`, the key
@@ -140,7 +142,8 @@ pub enum Error {
 	Rpc { method: &'static str, source: subxt_rpcs::Error },
 }
 
-/// Where proofs go. The relay is generic over it; a contract sink would be another implementation.
+/// Where proofs go. The relay is generic over it: [`RpcSink`] (the light client) or
+/// [`solidity::SoliditySink`] (a contract).
 pub trait Sink {
 	/// Installs the verifier key the proofs are checked with.
 	///

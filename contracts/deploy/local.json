@@ -1,0 +1,40 @@
+{
+  "rpc": "http://127.0.0.1:8545",
+  "setup": "../relayer/apk381_setup.json",
+  "txData": "test/fixtures/apk.json",
+  "forgeFlags": [
+    "--slow"
+  ],
+  "BeefyClient": {
+    "deploy": true,
+    "address": "",
+    "PassetHubApkVerifier": {
+      "deploy": true,
+      "address": "",
+      "PassetHubBlsAggSigVerifier": {
+        "deploy": true,
+        "address": "",
+        "Pairing381": {
+          "deploy": true,
+          "address": ""
+        }
+      },
+      "HubMsm": {
+        "deploy": true,
+        "address": ""
+      },
+      "HubPairing": {
+        "deploy": true,
+        "address": "",
+        "HubFinalExp": {
+          "deploy": true,
+          "address": ""
+        }
+      },
+      "HubG2Lines": {
+        "deploy": true,
+        "address": ""
+      }
+    }
+  }
+}

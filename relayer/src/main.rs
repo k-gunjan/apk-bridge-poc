@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The relayer binary: reads BEEFY justifications from a node, proves them and submits them to a
-//! sink (the light client). Exit status 0 after Ctrl-C/SIGTERM; 1 on any error (at startup or
+//! sink: the light client, or with `--contract-address` the Solidity verifier on an EVM node. Exit
+//! status 0 after Ctrl-C/SIGTERM; 1 on any error (at startup or
 //! while relaying) or on a second signal.
 
 use std::{io::IsTerminal, path::PathBuf, process::ExitCode};
@@ -10,7 +11,10 @@ use apk_relayer::{
 	apk::{DEFAULT_SEED, Setup, bw6_767::setup::DEFAULT_SETUP_FILE},
 	node::NodeClient,
 	relay::Relay,
-	sink::RpcSink,
+	sink::{
+		RpcSink, Sink,
+		solidity::{self, SoliditySink},
+	},
 	store::{self, Store},
 	supervisor,
 };
@@ -23,9 +27,18 @@ struct RelayArgs {
 	/// The node's WebSocket RPC endpoint (an archive node, so old blocks can be queried).
 	#[arg(long, env = "APK_NODE_URL", default_value = "ws://127.0.0.1:9949")]
 	node_url: String,
-	/// The sink's WebSocket RPC endpoint (the light client).
+	/// The sink's WebSocket RPC endpoint: the light client, or the EVM node with
+	/// `--contract-address`.
 	#[arg(long, env = "APK_SINK_URL", default_value = "ws://127.0.0.1:9955")]
 	sink_url: String,
+	/// The verifier contract on the EVM node at `--sink-url`. When given, the relayer submits to
+	/// it instead of the light client.
+	#[arg(long, env = "APK_CONTRACT_ADDRESS")]
+	contract_address: Option<String>,
+	/// Where the Solidity sink writes each transaction's arguments as JSON. The owner's key is
+	/// not an argument: it is `PRIVATE_KEY` or `MNEMONIC` from `.env`.
+	#[arg(long, env = "TX_DATA_DIR", default_value = "tx_data")]
+	tx_data_dir: PathBuf,
 	/// At most this many of the latest blocks are scanned for stored justifications after a
 	/// (re)connect (0: none).
 	#[arg(long, env = "APK_MAX_BACKFILL", default_value_t = 1000)]
@@ -142,12 +155,35 @@ async fn run(args: RelayArgs) -> Result<(), Box<dyn std::error::Error>> {
 		 light client trusts the verifier key in the setup file, and keysets are installed on \
 		 the relayer's word (no governance or APK-proof handover)"
 	);
+	// The contract owner's key, checked before anything connects.
+	let signer = args.contract_address.as_ref().map(|_| solidity::signer_from_env()).transpose()?;
 	let store = Store::open(store::FILE)?;
 	tracing::info!(store = %store.path().display(), last_block = store.state().last_block, "store opened");
 	let node = NodeClient::connect(&args.node_url).await?;
-	let sink = RpcSink::connect(&args.sink_url).await?;
-	tracing::info!(node = %args.node_url, verifier = %args.sink_url, "connected to the node and the verifier (sink):");
+	match &args.contract_address {
+		Some(contract) => {
+			let signer = signer.expect("set with the contract address");
+			let sink =
+				SoliditySink::connect(&args.sink_url, contract, signer, args.tx_data_dir).await?;
+			tracing::info!(node = %args.node_url, verifier = %args.sink_url, %contract, "connected to the node and the verifier contract (sink):");
+			relay(node, sink, setup, store, args.max_backfill).await
+		},
+		None => {
+			let sink = RpcSink::connect(&args.sink_url).await?;
+			tracing::info!(node = %args.node_url, verifier = %args.sink_url, "connected to the node and the verifier (sink):");
+			relay(node, sink, setup, store, args.max_backfill).await
+		},
+	}
+}
 
+/// Relays to `sink` until a signal or an error.
+async fn relay<S: Sink>(
+	node: NodeClient,
+	sink: S,
+	setup: Setup,
+	store: Store,
+	max_backfill: u32,
+) -> Result<(), Box<dyn std::error::Error>> {
 	let cancel = CancellationToken::new();
 	// The first signal stops after the justification in hand; a second one stops at once.
 	let signal = tokio::spawn({
@@ -161,7 +197,7 @@ async fn run(args: RelayArgs) -> Result<(), Box<dyn std::error::Error>> {
 		}
 	});
 	let relay = Relay::new(node.clone(), sink, setup, store);
-	let result = supervisor::run(node, relay, args.max_backfill, cancel).await;
+	let result = supervisor::run(node, relay, max_backfill, cancel).await;
 	signal.abort();
 	result?;
 	tracing::info!("relayer stopped");

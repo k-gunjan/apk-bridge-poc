@@ -7,7 +7,7 @@
 #   script/apk.sh tx     <net> sig|apk|submit|keyset [--send]  with the config's txData file
 #
 # txData (required) is a generated fixture or a copy of a relayer tx_data file, kept in test/fixtures (forge may read
-# there); its proof verifies only under the verifier key of the config's setup. Without --send, tx is a call and a gas
+# there); fixtures and the relayer share one verifier key (the default seed). Without --send, tx is a call and a gas
 # estimate on the node; with it, a transaction.
 # Signer, from .env (ENV_FILE to use another file): PRIVATE_KEY, or MNEMONIC (MNEMONIC_INDEX), or a Foundry keystore
 # (ETH_KEYSTORE_ACCOUNT; password file ETH_PASSWORD, asked for if unset), or SENDER=<unlocked anvil account>.
@@ -111,10 +111,10 @@ deploy() {
 	done
 	# The links each parent holds, against the tree; and the vk's line tables, written to the tree for reading.
 	local v=.BeefyClient.PassetHubApkVerifier
-	same() { [ "$(tr A-F a-f <<<"$2")" = "$(tr A-F a-f <<<"$3")" ] || die "$1 is $2 on chain, $3 in $CONFIG"; }
-	same BeefyClient.apkVerifier "$(call "$(addr .BeefyClient)" 'apkVerifier()(address)')" "$(addr $v)"
-	same verifier.sigVerifier "$(call "$(addr $v)" 'sigVerifier()(address)')" "$(addr $v.PassetHubBlsAggSigVerifier)"
-	same verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.HubG2Lines)"
+	assert_addr() { [ "$(tr A-F a-f <<<"$2")" = "$(tr A-F a-f <<<"$3")" ] || die "$1 is $2 on chain, $3 in $CONFIG"; }
+	assert_addr BeefyClient.apkVerifier "$(call "$(addr .BeefyClient)" 'apkVerifier()(address)')" "$(addr $v)"
+	assert_addr verifier.sigVerifier "$(call "$(addr $v)" 'sigVerifier()(address)')" "$(addr $v.PassetHubBlsAggSigVerifier)"
+	sassert_addr verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.HubG2Lines)"
 	local setup g2 tau
 	setup=$(jq -r .setup "$CONFIG")
 	g2=$(call "$(addr $v.HubG2Lines)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.g2 "$setup")")")

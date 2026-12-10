@@ -23,3 +23,9 @@ network/gen-chainspec/target/
 
 # macOS
 .DS_Store
+
+# script/apk.sh relay: one directory per network and BeefyClient (relayer.db, tx_data/)
+relayer/run/
+
+# The relayer's key and settings (relayer/.env.example)
+relayer/.env

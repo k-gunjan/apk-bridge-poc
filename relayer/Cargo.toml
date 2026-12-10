@@ -20,7 +20,7 @@ test = true
 [dependencies]
 thiserror = "2"
 subxt-rpcs = { version = "0.50", features = ["reconnecting-rpc-client"] }
-tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
+tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "process"] }
 tokio-util = "0.7"
 futures = "0.3"
 serde = { version = "1.0.200", features = ["derive"] }
@@ -45,7 +45,8 @@ sha2 = "0.10"
 
 # APK proofs (src/apk.rs only): `Apk381` = BLS12-381 keys, proofs over BW6-767, on arkworks 0.6.
 # `test-utils` provides `InsecureSetup`, the only setup apk-proofs has (insecure, PoC only).
-apk-proofs = { git = "https://github.com/k-gunjan/apk-proofs", rev = "3af2ee7f980a26df1073e0d8d157f45e5bb2491f", features = ["std", "parallel", "test-utils"] }
+# paritytech/apk-proofs PR #49 (refs/pull/49/head); move to a branch/rev on main once it merges.
+apk-proofs = { git = "https://github.com/paritytech/apk-proofs", rev = "36e5d45e864bb76db05c358ab9ce0dd7d33cb972", features = ["std", "parallel", "test-utils"] }
 # Must use the exact same source string as apk-proofs' own (unpinned) dependency, or cargo builds
 # two copies and the PCS types don't match. Adding `rev` here would do exactly that, so Cargo.lock
 # is the pin (c4fd4959). Don't `cargo update -p w3f-pcs` without also moving apk-proofs.
@@ -58,6 +59,11 @@ rand_chacha = "0.3"
 redb = "4.4.0"
 ark-ff = "0.6"
 ark-bw6-767 = "0.6"
+# Keccak transcript; must be the same source as apk-proofs' own dependency so both share one `Transcript` type.
+ark-transcript = { git = "https://github.com/k-gunjan/ark-transcript", branch = "feat/keccak", default-features = false, features = ["std"] }
+ark-std = "0.6.0"
+# Signs the Solidity sink's transactions with the key from PRIVATE_KEY or MNEMONIC (src/sink/solidity.rs).
+alloy = { version = "2.7.0", default-features = false, features = ["std", "signer-local", "signer-mnemonic", "consensus", "eips", "k256"] }
 
 [dev-dependencies]
 ark-ff-04 = { package = "ark-ff", version = "0.4" }

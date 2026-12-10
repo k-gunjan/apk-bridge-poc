@@ -36,6 +36,7 @@ use w3f_pcs::pcs::PcsParams;
 
 use crate::{G1_LEN, VK_LEN};
 use bw6_767::{encoding::EncodingError, setup::VerifierKeyBe};
+pub mod bls_381;
 pub mod bw6_767;
 
 /// Errors of this module. Bad bytes and wrong sizes end up here, never in a panic.

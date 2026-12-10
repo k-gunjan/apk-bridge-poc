@@ -76,7 +76,6 @@ fn main() {
 
 /// The fixture's hex values as a Solidity library of `bytes` constants, e.g. `SINGLE_PK_G2`.
 fn solidity(fixture: &Value) -> String {
-	// One line when it fits in forge fmt's 120 columns, as forge fmt writes it.
 	let constant = |name: String, value: &str| {
 		let line = format!(
 			"    bytes internal constant {name} = hex\"{}\";\n",

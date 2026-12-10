@@ -1,0 +1,576 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Writes the fixtures the Solidity APK verifier and light client are checked against:
+//!
+//! - `ApkFixtures.sol`: one validator set of `KEYSET_SIZE` BLS keys (five by default), a BEEFY commitment
+//!   signed by BEEFY's threshold of them (four of five), the matching `SimpleProof`, and every intermediate value of
+//!   `verify_simple` (challenges, Lagrange data, constraints, linearisation, KZG accumulation);
+//! - `TranscriptFixtures.sol`: a scripted `ark-transcript` session (messages, challenges, XOF stream);
+//! - `SerFixtures.sol`: arkworks' uncompressed serialisation of the types the transcript absorbs;
+//! - `apk.json`: the commitment, keyset and proof for `contracts/script/apk.sh`, with the verifier key.
+//!
+//! ```text
+//! cargo run --example fixtures_apk -- [OUT_DIR] [KEYSET_SIZE] [SET_ID] [BLOCK]   # defaults: ../contracts/test/fixtures, 5, 5, 100
+//! ```
+//!
+//! With any other size, set id or block only `apk-<KEYSET_SIZE>.json` is written: the `.sol` files are the Solidity
+//! tests' data. The verifier key is the relayer's (`DEFAULT_SEED`), the same for every size: the setup draws it first.
+
+use std::{fs, path::PathBuf};
+
+use apk_proofs::{
+	Apk381, ApkConfig, Bitmask, Bls12_381Config, DomainSet, FftDomain,
+};
+use apk_relayer::{
+	apk::{DEFAULT_SEED, bw6_767::setup::generate_insecure_setup},
+	bls, node,
+};
+use ark_bls12_381::{G1Affine as BlsG1, G1Projective as BlsG1Proj};
+use ark_bls12_381_04 as bls04;
+use ark_bw6_767::{BW6_767, Fq, Fr, G1Affine, G1Projective};
+use ark_ec::{AffineRepr, CurveGroup, pairing::Pairing};
+use ark_ec_04::{AffineRepr as AffineRepr04, CurveGroup as CurveGroup04};
+use ark_ff::{BigInteger, Field, One, PrimeField, Zero};
+use ark_ff_04::{BigInteger as BigInteger04, PrimeField as PrimeField04};
+use ark_serialize::CanonicalSerialize;
+use ark_serialize_04::{CanonicalDeserialize as Deserialize04, CanonicalSerialize as Serialize04};
+use ark_transcript::Transcript;
+use rand::Rng;
+use sha2::{Digest, Sha256};
+use w3f_bls::{Message, TinyBLS381};
+use w3f_pcs::pcs::PcsParams;
+
+/// The committed fixtures' validator set size.
+const DEFAULT_KEYSET_SIZE: usize = 5;
+const SET_ID: u64 = 5;
+const BLOCK_NUMBER: u32 = 100;
+
+/// The validators that sign: all but `(n - 1) / 3` of them, which is BEEFY's threshold. Validators 2, 5, 8, …
+/// abstain, so for five it is `[T, T, F, T, T]`.
+fn signers(n: usize) -> Vec<bool> {
+	let abstain = (n - 1) / 3;
+	(0..n).map(|i| !(i % 3 == 2 && i / 3 < abstain)).collect()
+}
+
+fn hex(b: &[u8]) -> String {
+	b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn fq(x: &Fq) -> Vec<u8> {
+	x.into_bigint().to_bytes_be()
+}
+
+/// 192 bytes, `x || y`, infinity as zeros.
+fn pt<A: AffineRepr<BaseField = Fq>>(p: &A) -> Vec<u8> {
+	match p.xy() {
+		Some((x, y)) => [fq(&x), fq(&y)].concat(),
+		None => vec![0; 192],
+	}
+}
+
+/// `Fr{hi, lo}`: 48 big-endian bytes as a 32-byte and a 32-byte word.
+fn fr(x: &Fr) -> Vec<u8> {
+	let b = x.into_bigint().to_bytes_be();
+	[vec![0; 16], b[..16].to_vec(), b[16..].to_vec()].concat()
+}
+
+fn fr48(x: &Fr) -> Vec<u8> {
+	x.into_bigint().to_bytes_be()
+}
+
+fn word(x: u128) -> Vec<u8> {
+	[vec![0; 16], x.to_be_bytes().to_vec()].concat()
+}
+
+fn ser<T: CanonicalSerialize>(x: &T) -> Vec<u8> {
+	let mut b = Vec::new();
+	x.serialize_uncompressed(&mut b).unwrap();
+	b
+}
+
+/// A transcript that logs its operations: (0, label, message) for an append, (1, label, empty) for a challenge.
+struct Rec {
+	t: Transcript,
+	log: Vec<(u8, Vec<u8>, Vec<u8>)>,
+}
+
+fn label_append(r: &mut Rec, label: &'static [u8], msg: &impl CanonicalSerialize) {
+	r.t.label(label);
+	r.t.append(msg);
+	r.log.push((0, label.to_vec(), ser(msg)));
+}
+
+fn challenge(r: &mut Rec, label: &'static [u8]) -> Fr {
+	r.log.push((1, label.to_vec(), vec![]));
+	Fr::from(r.t.challenge(label).read_u128())
+}
+
+fn compressed_06<T: CanonicalSerialize>(x: &T) -> Vec<u8> {
+	let mut b = Vec::new();
+	x.serialize_compressed(&mut b).unwrap();
+	b
+}
+
+fn bls_to_fr(x: ark_bls12_381::Fq) -> Fr {
+	Fr::from_bigint(x.into_bigint()).unwrap()
+}
+
+/// An Fq element in EIP-2537 encoding: 16 zero bytes + 48 big-endian bytes.
+fn eip_fp(x: &bls04::Fq) -> Vec<u8> {
+	[vec![0u8; 16], x.into_bigint().to_bytes_be()].concat()
+}
+
+fn eip_g1(p: &bls04::G1Affine) -> Vec<u8> {
+	let (x, y) = p.xy().expect("not the identity");
+	[eip_fp(&x), eip_fp(&y)].concat()
+}
+
+fn eip_g2(p: &bls04::G2Affine) -> Vec<u8> {
+	let (x, y) = p.xy().expect("not the identity");
+	[eip_fp(&x.c0), eip_fp(&x.c1), eip_fp(&y.c0), eip_fp(&y.c1)].concat()
+}
+
+fn compressed<T: Serialize04>(x: &T) -> Vec<u8> {
+	let mut b = Vec::new();
+	x.serialize_compressed(&mut b).unwrap();
+	b
+}
+
+fn lit(b: &[u8]) -> String {
+	format!("hex\"{}\"", hex(b))
+}
+
+fn bytes_fn(s: &mut String, name: &str, b: &[u8]) {
+	s.push_str(&format!(
+		"\tfunction {name}() internal pure returns (bytes memory) {{\n\t\treturn {};\n\t}}\n\n",
+		lit(b)
+	));
+}
+
+fn header(imports: &str) -> String {
+	format!(
+		"// SPDX-License-Identifier: Apache-2.0\n// Generated by relayer/examples/fixtures_apk.rs. Do not edit.\npragma solidity ^0.8.30;\n\n{imports}\n"
+	)
+}
+
+fn main() {
+	let out_dir = std::env::args()
+		.nth(1)
+		.map(PathBuf::from)
+		.unwrap_or_else(|| PathBuf::from("../contracts/test/fixtures"));
+	let keyset_size = std::env::args()
+		.nth(2)
+		.map(|s| s.parse::<usize>().expect("KEYSET_SIZE: a number"))
+		.unwrap_or(DEFAULT_KEYSET_SIZE);
+	assert!(keyset_size > 0, "KEYSET_SIZE: at least one validator");
+	let set_id = std::env::args().nth(3).map_or(SET_ID, |s| s.parse().expect("SET_ID: a number"));
+	let block_number =
+		std::env::args().nth(4).map_or(BLOCK_NUMBER, |s| s.parse().expect("BLOCK: a number"));
+	let committed =
+		(keyset_size, set_id, block_number) == (DEFAULT_KEYSET_SIZE, SET_ID, BLOCK_NUMBER);
+
+	// The relayer's setup (`generate-setup` with its default seed), so fixtures and relayed proofs share one verifier
+	// key and one deployed verifier serves both.
+	let params = generate_insecure_setup(DEFAULT_SEED, keyset_size).unwrap();
+
+	// The validators' secret keys. BLS12-381's scalar field is the same in arkworks 0.4 (w3f-bls, the
+	// node's BLS) and 0.6 (apk-proofs), so one scalar gives both the G2 key and the G1 twin the keyset holds.
+	let sks: Vec<[u8; 32]> = (0..keyset_size)
+		.map(|i| Sha256::digest(format!("apk-bridge-poc/validator/{i}")).into())
+		.collect();
+	let pks: Vec<BlsG1Proj> = sks
+		.iter()
+		.map(|sk| BlsG1::generator() * ark_bls12_381::Fr::from_be_bytes_mod_order(sk))
+		.collect();
+	let (keyset, comm) = Apk381::commit_keyset(&params, pks).unwrap();
+	let bits = signers(keyset_size);
+
+	// The commitment the validators sign: SCALE `Commitment { payload: [("mh", root)], block_number, validator_set_id }`.
+	let mmr_root: [u8; 32] = Sha256::digest(b"apk-bridge-poc/mmr-root").into();
+	let message = [
+		&[0x04, b'm', b'h', 0x80][..],
+		&mmr_root,
+		&block_number.to_le_bytes(),
+		&set_id.to_le_bytes(),
+	]
+	.concat();
+	let info = node::decode_commitment(&message).expect("canonical commitment");
+	assert_eq!((info.block, info.set_id, info.mmr_root), (block_number, set_id, mmr_root));
+
+	// Individual signatures sk * H(m), then the relayer's own aggregation and pairing check.
+	let h = Message::new(b"", &message).hash_to_signature_curve::<TinyBLS381>();
+	let mut keys = Vec::new();
+	let mut sigs = Vec::new();
+	for (sk, signs) in sks.iter().zip(&bits) {
+		let sk04 = bls04::Fr::from_be_bytes_mod_order(sk);
+		let pk_g1 = (bls04::G1Affine::generator() * sk04).into_affine();
+		let pk_g2 = (bls04::G2Affine::generator() * sk04).into_affine();
+		let paired = [vec![0u8; 33], compressed(&pk_g1), compressed(&pk_g2)].concat();
+		keys.push(bls::Key::from_paired(&paired).expect("valid key"));
+		sigs.push(signs.then(|| {
+			let sigma = (h * sk04).into_affine();
+			<[u8; bls::PAIRED_SIG_LEN]>::try_from(
+				[vec![0u8; 65], compressed(&sigma), vec![0u8; 64]].concat(),
+			)
+			.unwrap()
+		}));
+	}
+	let agg = bls::aggregate(&keys, &sigs, &message).expect("aggregate verifies");
+	assert_eq!(agg.bitmask, bits);
+	let (proof, pi) = Apk381::prove(&params, keyset, &comm, Bitmask::from_bits(&bits)).unwrap();
+	assert!(Apk381::verify(&params, comm.clone(), &pi, &proof).unwrap());
+	assert_eq!(
+		compressed_06(&pi.apk),
+		agg.apk_g1.to_vec(),
+		"the proven apk is the aggregate's apk_G1"
+	);
+
+	let vk = params.raw_vk();
+	let n = comm.domain_size as usize;
+	let domains =
+		<<Bls12_381Config as ApkConfig>::Domains as DomainSet<Fr>>::for_min_size(keyset_size + 1)
+			.unwrap();
+	let omega = domains.base().generator();
+	let omega_inv = omega.inverse().unwrap();
+	let n_inv = Fr::from(n as u64).inverse().unwrap();
+
+	// Fiat-Shamir, replayed by hand with the same labels the verifier uses.
+	let mut t = Rec { t: Transcript::new_labeled(Bls12_381Config::NAME.as_bytes()), log: vec![] };
+	label_append(&mut t, b"domain_size", &(n as u64));
+	label_append(&mut t, b"domain_generator", &omega);
+	label_append(&mut t, b"vk", &vk);
+	label_append(&mut t, b"keyset_commitment", &comm);
+	label_append(&mut t, b"public_input", &pi);
+	label_append(&mut t, b"register_commitments", &proof.register_commitments);
+	let r = challenge(&mut t, b"bitmask_aggregation");
+	label_append(&mut t, b"2nd_round_register_commitments", &proof.additional_commitments);
+	let phi = challenge(&mut t, b"constraints_aggregation");
+	label_append(&mut t, b"quotient", &proof.q_comm);
+	let zeta = challenge(&mut t, b"evaluation_point");
+	label_append(&mut t, b"register_evaluations", &proof.register_evaluations);
+	label_append(&mut t, b"quotient_evaluation", &proof.q_zeta);
+	label_append(&mut t, b"shifted_linearization_evaluation", &proof.r_zeta_omega);
+	let prefix = t.log.clone();
+	let nus: Vec<Fr> = (0..5).map(|_| challenge(&mut t, b"opening_aggregation")).collect();
+	label_append(&mut t, b"opening_proof_at_zeta", &proof.w_at_zeta_proof);
+	label_append(&mut t, b"opening_proof_at_zeta_omega", &proof.r_at_zeta_omega_proof);
+	let mut frng = t.t.challenge(b"fiat_shamir_rng");
+	let c: u128 = frng.r#gen();
+
+	// Lagrange data at zeta.
+	let zeta_n = zeta.pow([n as u64]);
+	let vanishing = zeta_n - Fr::one();
+	let z_div_n = vanishing * n_inv;
+	let l_first = z_div_n * (zeta - Fr::one()).inverse().unwrap();
+	let l_last = z_div_n * (omega * zeta - Fr::one()).inverse().unwrap();
+	let zeta_minus_omega_inv = zeta - omega_inv;
+	let zeta_omega = zeta * omega;
+
+	// Bitmask at zeta.
+	let mut acc = zeta;
+	let mut sum = Fr::zero();
+	for b in &bits {
+		if *b {
+			sum += (acc - Fr::one()).inverse().unwrap();
+		}
+		acc *= omega_inv;
+	}
+	let b_zeta = z_div_n * sum;
+
+	// Constraints.
+	let (kx, ky) = proof.register_evaluations.keyset;
+	let (px, py) = proof.register_evaluations.partial_sums;
+	let (x1, y1, x2, y2) = (px, py, kx, ky);
+	let one = Fr::one();
+	let a1 = zeta_minus_omega_inv
+		* (b_zeta * ((x1 - x2) * (x1 - x2) * (x1 + x2) - (y2 - y1) * (y2 - y1))
+			- (one - b_zeta) * y1);
+	let a2 =
+		zeta_minus_omega_inv * (b_zeta * ((x1 - x2) * y1 + (y2 - y1) * x1) - (one - b_zeta) * x1);
+	let a3 = b_zeta * (one - b_zeta);
+	let h = BlsG1::new_unchecked(ark_bls12_381::Fq::from(0u64), ark_bls12_381::Fq::from(2u64));
+	let aph = (h + pi.apk).into_affine();
+	let (hx, hy) = (Fr::zero(), Fr::from(2u64));
+	let (ax, ay) = (bls_to_fr(aph.x), bls_to_fr(aph.y));
+	let a4 = (x1 - hx) * l_first + (x1 - ax) * l_last;
+	let a5 = (y1 - hy) * l_first + (y1 - ay) * l_last;
+	let w = [a1, a2, a3, a4, a5].iter().rev().fold(Fr::zero(), |acc, a| phi * acc + a);
+	assert_eq!(proof.r_zeta_omega + w, proof.q_zeta * vanishing, "final identity");
+
+	// Linearisation commitment and claim aggregation.
+	let s0 = zeta_minus_omega_inv
+		* (b_zeta * (x1 - x2) * (x1 - x2) + b_zeta * (y1 - y2) * phi + (one - b_zeta) * phi);
+	let s1 = zeta_minus_omega_inv * ((one - b_zeta) + b_zeta * (x1 - x2) * phi);
+	let (ps0, ps1) = (proof.register_commitments.0, proof.register_commitments.1);
+	let r_comm = (ps0 * s0 + ps1 * s1).into_affine();
+	let cs = [comm.pks_comm.0.0, comm.pks_comm.1.0, ps0, ps1, proof.q_comm.0];
+	let ys = [kx, ky, px, py, proof.q_zeta];
+	let w_comm = cs.iter().zip(&nus).map(|(c, nu)| *c * nu).sum::<G1Projective>().into_affine();
+	let w_at_zeta: Fr = ys.iter().zip(&nus).map(|(y, nu)| *y * nu).sum();
+
+	// KZG batch accumulation.
+	let cf = Fr::from(c);
+	let lhs = vk.g1 * (w_at_zeta + cf * proof.r_zeta_omega);
+	let rhs = (proof.w_at_zeta_proof * zeta + w_comm)
+		+ (proof.r_at_zeta_omega_proof * zeta_omega + r_comm) * cf;
+	let acc_pt = (lhs - rhs).into_affine();
+	let kproof = (proof.w_at_zeta_proof + proof.r_at_zeta_omega_proof * cf).into_affine();
+	assert!(BW6_767::multi_pairing([acc_pt, kproof], [vk.g2, vk.tau_in_g2]).is_zero(), "kzg");
+
+	// ---- ApkFixtures.sol ----
+	let be_pad = |p: &BlsG1| {
+		let pad = vec![0u8; 16];
+		[pad.clone(), p.x.into_bigint().to_bytes_be(), pad, p.y.into_bigint().to_bytes_be()]
+			.concat()
+	};
+	let mut bm = vec![0u8; keyset_size.div_ceil(8)];
+	for (i, b) in bits.iter().enumerate() {
+		if *b {
+			bm[i / 8] |= 1 << (i % 8);
+		}
+	}
+	let (ev, qz, rz) = (&proof.register_evaluations, &proof.q_zeta, &proof.r_zeta_omega);
+	let proof_bytes = [
+		pt(&ps0),
+		pt(&ps1),
+		pt(&proof.q_comm.0),
+		fr48(&ev.keyset.0),
+		fr48(&ev.keyset.1),
+		fr48(&ev.partial_sums.0),
+		fr48(&ev.partial_sums.1),
+		fr48(qz),
+		fr48(rz),
+		pt(&proof.w_at_zeta_proof),
+		pt(&proof.r_at_zeta_omega_proof),
+	]
+	.concat();
+	let expect = [
+		word(n as u128),
+		word(keyset_size as u128),
+		fr(&omega),
+		fr(&omega_inv),
+		fr(&n_inv),
+		fr(&r),
+		fr(&phi),
+		fr(&zeta),
+		fr(&nus[0]),
+		fr(&nus[1]),
+		fr(&nus[2]),
+		fr(&nus[3]),
+		fr(&nus[4]),
+		word(c),
+		fr(&vanishing),
+		fr(&l_first),
+		fr(&l_last),
+		fr(&zeta_minus_omega_inv),
+		fr(&zeta_omega),
+		fr(&b_zeta),
+		fr(&a1),
+		fr(&a2),
+		fr(&a3),
+		fr(&a4),
+		fr(&a5),
+		fr(&w),
+		fr(&s0),
+		fr(&s1),
+		pt(&r_comm),
+		pt(&w_comm),
+		fr(&w_at_zeta),
+		pt(&acc_pt),
+		pt(&kproof),
+		fr(&ax),
+		fr(&ay),
+	]
+	.concat();
+	let mut s = header(
+		"import {Pt} from \"../../src/common/bw6767/Curve.sol\";\nimport {Fr} from \"../../src/common/bw6767/Fr381.sol\";\n",
+	);
+	s.push_str("struct ApkExpect {\n\tuint256 n;\n\tuint256 k;\n\tFr omega;\n\tFr omegaInv;\n\tFr nInv;\n\tFr r;\n\tFr phi;\n\tFr zeta;\n\tFr nu0;\n\tFr nu1;\n\tFr nu2;\n\tFr nu3;\n\tFr nu4;\n\tuint256 c;\n\tFr vanishing;\n\tFr lFirst;\n\tFr lLast;\n\tFr zetaMinusOmegaInv;\n\tFr zetaOmega;\n\tFr bZeta;\n\tFr a1;\n\tFr a2;\n\tFr a3;\n\tFr a4;\n\tFr a5;\n\tFr w;\n\tFr s0;\n\tFr s1;\n\tPt rComm;\n\tPt wComm;\n\tFr wAtZeta;\n\tPt acc;\n\tPt kproof;\n\tFr apkPlusHx;\n\tFr apkPlusHy;\n}\n\n");
+	s.push_str("/// @dev The transcript up to `shifted_linearization_evaluation`: op 0 = label + append(msg), op 1 = challenge(label).\nstruct ApkPrefix {\n\tbytes root;\n\tuint8[] ops;\n\tbytes[] labels;\n\tbytes[] msgs;\n}\n\n");
+	s.push_str("library ApkFixtures {\n");
+	s.push_str("\tfunction prefix() internal pure returns (ApkPrefix memory p) {\n");
+	s.push_str(&format!("\t\tp.root = {};\n\t\tp.ops = new uint8[]({n});\n\t\tp.labels = new bytes[]({n});\n\t\tp.msgs = new bytes[]({n});\n", lit(Bls12_381Config::NAME.as_bytes()), n = prefix.len()));
+	for (i, (op, l, m)) in prefix.iter().enumerate() {
+		s.push_str(&format!(
+			"\t\tp.ops[{i}] = {op};\n\t\tp.labels[{i}] = {};\n\t\tp.msgs[{i}] = {};\n",
+			lit(l),
+			lit(m)
+		));
+	}
+	s.push_str("\t}\n\n");
+	bytes_fn(&mut s, "vk", &[pt(&vk.g1), pt(&vk.g2), pt(&vk.tau_in_g2)].concat());
+	let keyset_commitment = [
+		pt(&comm.pks_comm.0.0),
+		pt(&comm.pks_comm.1.0),
+		comm.domain_size.to_be_bytes().to_vec(),
+		comm.keyset_size.to_be_bytes().to_vec(),
+	]
+	.concat();
+	bytes_fn(&mut s, "keysetCommitment", &keyset_commitment);
+	bytes_fn(&mut s, "apk", &be_pad(&pi.apk));
+	bytes_fn(&mut s, "bitmask", &bm);
+	let apk_g2 = bls04::G2Affine::deserialize_compressed(&agg.apk_g2[..]).unwrap();
+	let asig = bls04::G1Affine::deserialize_compressed(&agg.asig_g1[..]).unwrap();
+	bytes_fn(&mut s, "apkG2", &eip_g2(&apk_g2));
+	bytes_fn(&mut s, "asigG1", &eip_g1(&asig));
+	bytes_fn(&mut s, "commitment", &message);
+	s.push_str(&format!(
+		"\tfunction setId() internal pure returns (uint64) {{\n\t\treturn {set_id};\n\t}}\n\n\tfunction blockNumber() internal pure returns (uint32) {{\n\t\treturn {block_number};\n\t}}\n\n\tfunction mmrRoot() internal pure returns (bytes32) {{\n\t\treturn 0x{};\n\t}}\n\n",
+		hex(&mmr_root)
+	));
+	bytes_fn(&mut s, "proof", &proof_bytes);
+	s.push_str(&format!("\tfunction expect() internal pure returns (ApkExpect memory) {{\n\t\treturn abi.decode({}, (ApkExpect));\n\t}}\n}}\n", lit(&expect)));
+	if committed {
+		fs::write(out_dir.join("ApkFixtures.sol"), s).expect("write");
+	}
+
+	// ---- apk.json: the same inputs for contracts/script/apk.sh, both as a tx data file and as a setup file (a
+	// config's "setup"); its verifier key is the relayer's, checked against the setup file when there is one. ----
+	let h = |b: &[u8]| format!("0x{}", hex(b));
+	let verifier_key =
+		serde_json::json!({ "g1": h(&pt(&vk.g1)), "g2": h(&pt(&vk.g2)), "tau_g2": h(&pt(&vk.tau_in_g2)) });
+	if let Ok(file) = fs::read_to_string("apk381_setup.json") {
+		let setup: serde_json::Value = serde_json::from_str(&file).expect("apk381_setup.json: JSON");
+		assert_eq!(
+			setup["verifier_key"], verifier_key,
+			"apk381_setup.json was made from another seed than DEFAULT_SEED: regenerate one of them"
+		);
+	}
+	let json = serde_json::json!({
+		"verifier_key": verifier_key,
+		"setId": set_id,
+		"keysetCommitment": h(&keyset_commitment),
+		"beefyCommitment": h(&message),
+		"apkG1": h(&be_pad(&pi.apk)),
+		"apkG2": h(&eip_g2(&apk_g2)),
+		"asigG1": h(&eip_g1(&asig)),
+		"bitmask": h(&bm),
+		"proof": h(&proof_bytes),
+	});
+	let name = if committed { "apk.json".to_string() } else { format!("apk-{keyset_size}.json") };
+	fs::write(out_dir.join(name), serde_json::to_string_pretty(&json).unwrap() + "\n")
+		.expect("write");
+
+	// ---- TranscriptFixtures.sol ----
+	let mut t2 = Transcript::new_labeled(b"transcript-test");
+	let (mut ops, mut labels, mut msgs, mut u128s, mut streams) =
+		(vec![], vec![], vec![], vec![], vec![]);
+	let mut absorb =
+		|t: &mut Transcript, label: &'static [u8], m: Vec<u8>, f: &dyn Fn(&mut Transcript)| {
+			t.label(label);
+			f(t);
+			ops.push(0u8);
+			labels.push(label.to_vec());
+			msgs.push(m);
+			u128s.push(0u128);
+			streams.push(vec![]);
+		};
+	absorb(&mut t2, b"domain_size", 7u64.to_le_bytes().to_vec(), &|t| t.append(&7u64));
+	absorb(&mut t2, b"fr", ser(&zeta), &|t| t.append(&zeta));
+	absorb(&mut t2, b"point", ser(&ps0), &|t| t.append(&ps0));
+	absorb(&mut t2, b"apk", ser(&pi.apk), &|t| t.append(&pi.apk));
+	absorb(&mut t2, b"empty", vec![], &|t| t.append(&()));
+	absorb(&mut t2, b"bitmask", ser(&pi.bitmask), &|t| t.append(&pi.bitmask));
+	for lab in [&b"c0"[..], b"c1", b"c1"] {
+		let lab: &'static [u8] = Box::leak(lab.to_vec().into_boxed_slice());
+		let mut rd = t2.challenge(lab);
+		// let mut probe = rd.clone();
+		let mut stream = [0u8; 80];
+		rd.read_bytes(&mut stream);
+		let u = u128::from_be_bytes(stream[..16].try_into().unwrap());
+		ops.push(1u8);
+		labels.push(lab.to_vec());
+		msgs.push(vec![]);
+		u128s.push(u);
+		streams.push(stream.to_vec());
+	}
+	let mut tv = header("");
+	tv.push_str("/// @dev op 0: label + append(msg); op 1: challenge(label), whose u128 and 80-byte stream are `u128s` / `streams`.\n");
+	tv.push_str("struct TranscriptCase {\n\tbytes root;\n\tuint8[] ops;\n\tbytes[] labels;\n\tbytes[] msgs;\n\tuint128[] u128s;\n\tbytes[] streams;\n}\n\nlibrary TranscriptFixtures {\n");
+	tv.push_str("\tfunction transcriptCase() internal pure returns (TranscriptCase memory c) {\n");
+	tv.push_str(&format!("\t\tc.root = {};\n\t\tc.ops = new uint8[]({});\n\t\tc.labels = new bytes[]({});\n\t\tc.msgs = new bytes[]({});\n\t\tc.u128s = new uint128[]({});\n\t\tc.streams = new bytes[]({});\n", lit(b"transcript-test"), ops.len(), ops.len(), ops.len(), ops.len(), ops.len()));
+	for i in 0..ops.len() {
+		tv.push_str(&format!("\t\tc.ops[{i}] = {};\n\t\tc.labels[{i}] = {};\n\t\tc.msgs[{i}] = {};\n\t\tc.u128s[{i}] = 0x{:x};\n\t\tc.streams[{i}] = {};\n", ops[i], lit(&labels[i]), lit(&msgs[i]), u128s[i], lit(&streams[i])));
+	}
+	tv.push_str("\t}\n}\n");
+	if committed {
+		fs::write(out_dir.join("TranscriptFixtures.sol"), tv).expect("write");
+	}
+
+	// ---- SerFixtures.sol ----
+	let mut sv = header(
+		"import {Pt} from \"../../src/common/bw6767/Curve.sol\";\nimport {Fr} from \"../../src/common/bw6767/Fr381.sol\";\n",
+	);
+	sv.push_str("struct FrSer {\n\tFr x;\n\tbytes le;\n}\n\nstruct PtSer {\n\tPt p;\n\tbytes ser;\n}\n\nstruct BlsSer {\n\tFr x;\n\tFr y;\n\tbytes ser;\n}\n\nstruct BitmaskSer {\n\tuint256 k;\n\tbytes mask;\n\tbytes ser;\n}\n\nlibrary SerFixtures {\n");
+	let frs: Vec<Fr> = vec![Fr::zero(), Fr::one(), -Fr::one(), zeta, phi, w_at_zeta];
+	sv.push_str(&format!(
+		"\tfunction frs() internal pure returns (FrSer[] memory v) {{\n\t\tv = new FrSer[]({});\n",
+		frs.len()
+	));
+	for (i, x) in frs.iter().enumerate() {
+		sv.push_str(&format!(
+			"\t\tv[{i}].x = abi.decode({}, (Fr));\n\t\tv[{i}].le = {};\n",
+			lit(&fr(x)),
+			lit(&ser(x))
+		));
+	}
+	sv.push_str("\t}\n\n");
+	let g = G1Affine::generator();
+	let pts: Vec<(Vec<u8>, Vec<u8>)> = vec![
+		(pt(&G1Affine::zero()), ser(&G1Affine::zero())),
+		(pt(&g), ser(&g)),
+		(pt(&-g), ser(&-g)),
+		(pt(&ps0), ser(&ps0)),
+		(pt(&-ps0), ser(&-ps0)),
+		(pt(&vk.g2), ser(&vk.g2)),
+		(pt(&-vk.g2), ser(&-vk.g2)),
+		(pt(&comm.pks_comm.0.0), ser(&comm.pks_comm.0.0)),
+		(pt(&-comm.pks_comm.1.0), ser(&-comm.pks_comm.1.0)),
+	];
+	sv.push_str(&format!(
+		"\tfunction pts() internal pure returns (PtSer[] memory v) {{\n\t\tv = new PtSer[]({});\n",
+		pts.len()
+	));
+	for (i, (p, sr)) in pts.iter().enumerate() {
+		sv.push_str(&format!(
+			"\t\tv[{i}].p = abi.decode({}, (Pt));\n\t\tv[{i}].ser = {};\n",
+			lit(p),
+			lit(sr)
+		));
+	}
+	sv.push_str("\t}\n\n");
+	let blss: Vec<BlsG1> = vec![pi.apk, -pi.apk, BlsG1::generator(), -BlsG1::generator()];
+	sv.push_str(&format!(
+		"\tfunction bls() internal pure returns (BlsSer[] memory v) {{\n\t\tv = new BlsSer[]({});\n",
+		blss.len()
+	));
+	for (i, p) in blss.iter().enumerate() {
+		sv.push_str(&format!("\t\tv[{i}].x = abi.decode({}, (Fr));\n\t\tv[{i}].y = abi.decode({}, (Fr));\n\t\tv[{i}].ser = {};\n", lit(&fr(&bls_to_fr(p.x))), lit(&fr(&bls_to_fr(p.y))), lit(&ser(p))));
+	}
+	sv.push_str("\t}\n\n");
+	let masks: Vec<(usize, Vec<bool>)> = vec![
+		(keyset_size, bits.clone()),
+		(64, (0..64).map(|i| i % 3 == 0).collect()),
+		(70, (0..70).map(|i| i % 5 != 0).collect()),
+		(129, (0..129).map(|i| i % 2 == 1).collect()),
+	];
+	sv.push_str(&format!("\tfunction bitmasks() internal pure returns (BitmaskSer[] memory v) {{\n\t\tv = new BitmaskSer[]({});\n", masks.len()));
+	for (i, (k, b)) in masks.iter().enumerate() {
+		let mut raw = vec![0u8; k.div_ceil(8)];
+		for (j, bit) in b.iter().enumerate() {
+			if *bit {
+				raw[j / 8] |= 1 << (j % 8);
+			}
+		}
+		sv.push_str(&format!(
+			"\t\tv[{i}].k = {k};\n\t\tv[{i}].mask = {};\n\t\tv[{i}].ser = {};\n",
+			lit(&raw),
+			lit(&ser(&Bitmask::from_bits(b)))
+		));
+	}
+	sv.push_str("\t}\n}\n");
+	if committed {
+		fs::write(out_dir.join("SerFixtures.sol"), sv).expect("write");
+	}
+	println!("wrote fixtures to {} (n = {n}, k = {keyset_size})", out_dir.display());
+}

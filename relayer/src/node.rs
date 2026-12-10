@@ -701,7 +701,12 @@ async fn backfill(
 		forwarded += 1;
 	}
 	// Blocks without a justification of their own are normal: BEEFY signs only some.
-	tracing::info!(from_block = from, to_block = head, forwarded_count = forwarded, "backfill done, all the messages are in the queue to be relayed");
+	tracing::info!(
+		from_block = from,
+		to_block = head,
+		forwarded_count = forwarded,
+		"backfill done, all the messages are in the queue to be relayed"
+	);
 	Ok(true)
 }
 
