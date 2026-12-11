@@ -84,3 +84,20 @@ anvil --hardfork prague --code-size-limit 100000 --gas-limit 100000000000 --base
 With Docker, `docker compose -f docker/compose.yml run --rm contracts <apk.sh arguments>` (see `docker/compose.yml`).
 More commands (sizes, gas profiles, measurements on the Hub) are in [EXPERIMENTS.md](EXPERIMENTS.md); the
 optimization history of the EVM stack in [GAS_LOG.md](GAS_LOG.md).
+
+## Verify on an explorer: `script/verify.sh`
+
+Publishes the source of every contract in a deploy config, so that explorers show calls and events in plain text:
+
+```bash
+script/verify.sh sepolia sourcify
+```
+
+```bash
+script/verify.sh passethub blockscout https://blockscout-testnet.polkadot.io/api/
+```
+
+Sourcify needs no API key; Sepolia's Blockscout (<https://eth-sepolia.blockscout.com>) shows its matches. The script
+uses each contract's compiler profile from `foundry.toml` and its library links, so run it after `forge build`, on the
+code that was deployed. It prints `ok` or `FAIL` per contract and exits non-zero if any failed.
+
