@@ -12,45 +12,45 @@
   ],
   "BeefyClient": {
     "deploy": false,
-    "address": "0x14DA35E0ff44ff33f1166A3CEF735eF49B3608b3",
+    "address": "0x5d6076523973C6286E4F8FCc2C630DA5673788FC",
     "ApkVerifier": {
       "deploy": false,
-      "address": "0x7D2C2094Abffbbb185C89df89aA0362044855a48",
+      "address": "0x65629Aa9910f46C28aDfae46658E0E996633E227",
       "BlsAggSigVerifier": {
         "deploy": false,
-        "address": "0x3Bdf18DA92BE4B0B2D471cBd3788DBc36dCE703e"
+        "address": "0x62fECC59Ccfd548A7c2B4B58ed1cb2Fbe8BcA0ed"
       },
       "Msm": {
         "deploy": false,
-        "address": "0x2B200917cef027fdF6CFE95Fd85E4b6F283901b6"
+        "address": "0xE232968Db55490103c30A9Cc878D57121b954ca9"
       },
       "Pairing": {
         "deploy": false,
-        "address": "0xF0175b5b7f895C8dDC9a1b9CD07e6F70Db67e74e",
+        "address": "0x7dFAf05Ecd3e406E8E52e27aE881D943F8023166",
         "FinalExp": {
           "deploy": false,
-          "address": "0x9ceCB68fE5E6e28710ac22E07b001170581B21A8"
+          "address": "0xC203FE98bEeb6Ed71df284E8d6990531B0380aa3"
         }
       },
       "G2Lines": {
         "deploy": false,
-        "address": "0x7487aE1812b18e0Fb8457e6bFeBeC21cB1CC225A",
+        "address": "0x16b8478cdB1dd2aff7d591bCee035170EC27eC79",
         "tables": {
           "g2": [
-            "0xb56f4F34C66Fa868491dd002e6e84A29EE51E1Bc",
-            "0x290AD8066BFF553F4ed3B1eB97630d0De4e3066d",
-            "0xE1008279b0Ac09937243a82dfD75623E4f85ae7B"
+            "0x9f61A06fA2c073eeBDee6967305c5e6191c671B2",
+            "0xD06bf265b2d9219E6936127D45E85dFDF819098d",
+            "0x0d01d873fB14A5d59DBCb513BC7d767284b24D7B"
           ],
           "tau_g2": [
-            "0x7C9321b5EECbdF6e229bDF00817ecb63069f0464",
-            "0xe64936020A9b94Ee1ae9F6AF158b36158f69D776",
-            "0x884D3Ed6808a5fd09477449593b9843eaF8dA905"
+            "0x54f8DC456f20953Db7f472B6C29f2953D9479341",
+            "0xf608602Cffad47bD337d3a9499bdF0291205850A",
+            "0x3FBDb6c6892be2a810B29AEAcd6a16EbA1E712ec"
           ]
         }
       },
       "BitmaskTables": {
         "deploy": false,
-        "address": "0x40eF137005482F8E3397F91d04B511E36C191052"
+        "address": "0x2c3CEb41Ccff41f2A2aE0669eeF4472B0C8772Da"
       }
     }
   }

@@ -49,6 +49,7 @@ and `cargo run --example fixtures` (BLS), from `relayer/`.
 ```shell
 script/apk.sh deploy <net>                                  # deploy/<net>.json, children first
 script/apk.sh tx <net> keyset|sig|apk|submit [--send]       # one transaction from a tx data file
+script/apk.sh tx <net> apk-steps [--send]                   # chain evm: the APK check in 6 transactions
 script/apk.sh reset <net>                                   # every node back to "deploy": true (a new anvil)
 ```
 
@@ -60,15 +61,18 @@ relayer's `apk381_setup.json` or a fixture: both come from the same default seed
 | config | |
 |---|---|
 | `passethub.json` | the Passeo Asset Hub stack the relayer submits to |
-| `local.json`, `local-test.json` | everything on anvil |
+| `sepolia.json` | the Ethereum Sepolia stack (`chain` `evm`) |
+| `local.json` | everything on anvil |
 
-`tx` sends the file in the config's `txData`, or `TX_DATA` if set: a fixture from `test/fixtures` or a relayer
+`tx` sends the file in the config's `txData`: a fixture from `test/fixtures` or a relayer
 `tx_data/` file copied there. Without `--send` it is a call plus a gas estimate. `keyset --send` first builds the
 bitmask table of the keyset's domain size if missing (one transaction per 511-entry chunk). `sig` and `apk` are the
-two halves of `submit` in their own transactions, for chains where one transaction cannot hold both.
+two halves of `submit` in their own transactions, for chains where one transaction cannot hold both. On Ethereum (2^24 gas per
+transaction) `apk` does not fit either: `apk-steps` runs it in 6 transactions, each under the cap.
 
 `test/fixtures/demo/` holds one BeefyClient's run over growing validator sets: 5, 5, 500, 500, 1000, 1000
-validators at set ids 1..6 and blocks 101..106.
+validators at set ids 1..6 and blocks 101..106. `test/fixtures/apk-3242.json` is the largest set whose `submit` fits one
+Passeo Asset Hub transaction (set 7, block 107).
 
 The signer comes from `.env` (see `.env.example`): `PRIVATE_KEY`, `MNEMONIC`, a Foundry keystore
 (`ETH_KEYSTORE_ACCOUNT`) or `SENDER` (an unlocked anvil account). The deployer owns the BeefyClient, so the relayer
