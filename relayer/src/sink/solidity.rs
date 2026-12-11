@@ -15,7 +15,7 @@
 //! `setKeysetCommitment`: `PRIVATE_KEY`, or `MNEMONIC` (`m/44'/60'/0'/0/MNEMONIC_INDEX`), from the
 //! environment ([`signer_from_env`]). They are legacy EIP-155 transactions sent with
 //! `eth_sendRawTransaction`; nonce, gas price and gas (`eth_estimateGas`, so the node's own
-//! metering, which on Passet Hub is not the EVM's) come from the node.
+//! metering, which on Passeo Asset Hub is not the EVM's) come from the node.
 //!
 //! Each transaction is run with `eth_call` first. A revert there is an [`Outcome::Rejected`] with
 //! the contract's error decoded (`InvalidProof`, `BelowThreshold(4, 5)`, …), and nothing is sent.
@@ -107,7 +107,7 @@ const ETH_GET_TRANSACTION_RECEIPT: &str = "eth_getTransactionReceipt";
 const ETH_SEND_RAW_TRANSACTION: &str = "eth_sendRawTransaction";
 
 /// Errors worth trying again, matched case-insensitively in the node's message or the
-/// transport error. Passet Hub's RPC often answers a call with "Ethereum block not found" for a
+/// transport error. Passeo Asset Hub's RPC often answers a call with "Ethereum block not found" for a
 /// block it has only just announced, and a public endpoint drops connections or rate-limits.
 const TRANSIENT: [&str; 11] = [
 	"ethereum block not found",

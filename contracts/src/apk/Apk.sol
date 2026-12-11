@@ -93,8 +93,7 @@ library Apk {
         s.prefix = t;
     }
 
-    /// @dev `verify_simple` without `proof_points_in_g1`: the proof's points are checked to be on the curve, but not to
-    /// be in G1.
+    /// @dev apk-proofs `verify_simple`, with `proof_points_in_g1`.
     function verifySimple(Installed memory s, bytes memory apk, bytes memory mask, bytes memory proofBytes)
         internal
         view
@@ -103,7 +102,6 @@ library Apk {
         require(_validMask(mask, s.keysetCommitment.keysetSize), "Apk: bitmask");
         (Fr memory ax, Fr memory ay) = _decodeApk(apk);
         SimpleProof memory p = ApkProofLib.decodeProof(proofBytes);
-        // Check if its safe otherwise restore it.
         if (!_proofInG1(p)) return false;
 
         Challenges memory ch = challenges(s, ax, ay, mask, p);
@@ -187,7 +185,7 @@ library Apk {
         (q.y1, q.pi1) = (p.rZetaOmega, p.rProof);
     }
 
-    /// @dev apk-proofs `proof_points_in_g1`. `verifySimple` does not call it.
+    /// @dev apk-proofs `proof_points_in_g1`.
     function _proofInG1(SimpleProof memory p) private view returns (bool) {
         return Subgroup.isInG1(p.ps0) && Subgroup.isInG1(p.ps1) && Subgroup.isInG1(p.q) && Subgroup.isInG1(p.wProof)
             && Subgroup.isInG1(p.rProof);
@@ -204,8 +202,9 @@ library Apk {
         return uint8(m[m.length - 1]) >> (k % 8) == 0;
     }
 
-    /// @dev Rejects only the identity. Curve and subgroup membership are not checked here: the EIP-2537 precompiles in
-    /// `verifyAggSig` check both for the same bytes, and a verifying proof makes apk the sum of keyset points.
+    /// @dev Rejects only the identity. Curve and subgroup membership are not checked here: the signature check in
+    /// `verifyAggSig` (EIP-2537 precompiles, or `Bls381` without them) checks both for the same bytes, and a verifying
+    /// proof makes apk the sum of keyset points.
     function _decodeApk(bytes memory apk) private pure returns (Fr memory x, Fr memory y) {
         require(apk.length == 128, "Apk: apk length");
         x = Fr381.fromEip2537At(apk, 0);

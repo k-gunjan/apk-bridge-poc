@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Writes src/passethub/bw6767/, the BW6-767 libraries for chains where a precompile call is expensive, such as Polkadot Hub.
+"""Writes src/passethub/bw6767/, the BW6-767 libraries for chains where a precompile call is expensive, such as Passeo Asset Hub.
 
 HubKernel767 has the interface of Kernel767 but computes with Montgomery multiplication (R = 2^768) instead of modexp: slots
 hold x R mod p. The programs come from gen-kernel767.py, with products as products (its `mul4` and `sa` become one Montgomery

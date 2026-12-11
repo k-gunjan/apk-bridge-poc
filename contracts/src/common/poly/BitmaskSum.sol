@@ -6,7 +6,7 @@ import {Domain, DomainLib} from "./Domain.sol";
 
 /// @title BitmaskSum
 /// @dev The sum over the rows i of a set I of 1 / (zeta - omega^i), as a fraction num / den, with Montgomery
-/// multiplication in the EVM (R = 2^512, no precompile: on Polkadot Hub a precompile call is far dearer than a mul).
+/// multiplication in the EVM (R = 2^512, no precompile: on Passeo Asset Hub a precompile call is far dearer than a mul).
 /// I is the set bits of the mask, or, with `complement`, the rows i < n whose bit is clear (rows k..n-1 included).
 ///
 /// The powers omega^i come from a table (`omegas`, a memory pointer to n entries of 48 bytes: hi 16 || lo 32, in

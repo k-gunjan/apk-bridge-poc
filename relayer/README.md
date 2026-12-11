@@ -5,7 +5,8 @@ client.
 
 - **`apk-relayer`** (the binary): reads BLS-signed BEEFY justifications from a node, aggregates the
   signatures, proves the aggregate public key with `Apk381` (BLS12-381 keys, proofs over BW6-767)
-  and submits each one to a sink over JSON-RPC.
+  and submits each one to a sink: the light client over JSON-RPC, or the `BeefyClient` contract
+  (anvil or Passeo Asset Hub) with `--contract-address`.
 - **`rust-light-client`** (an example): that sink. A JSON-RPC server that holds a verifier key
   (read from the setup file at start) and a keyset commitment, verifies every submission
   (aggregate BLS signature, threshold, APK proof) and keeps the latest verified commitment.
@@ -72,6 +73,20 @@ curl -s -H 'Content-Type: application/json' \
 Stop either with Ctrl-C. The relayer exits 0 after a signal and 1 on a fatal error; it resumes
 from its state when started again.
 
+### Relaying to the BeefyClient contract (anvil or Passeo Asset Hub)
+
+Deploy the contracts first (`contracts/script/apk.sh deploy <net>`, see `contracts/README.md`), then copy
+[`.env.example`](.env.example) to `.env` and fill it in: the BeefyClient owner's key (`PRIVATE_KEY` or `MNEMONIC`, the
+deployer's), `APK_CONTRACT_ADDRESS`, `APK_SINK_URL`. Then:
+
+```bash
+./start-relayer.sh
+```
+
+It runs in `run/<APK_CONTRACT_ADDRESS>/`: its store and `tx_data/`, one JSON file per transaction
+(`<setId>-keyset.json`, `<setId>-<block>-submit.json`). Copy one into `contracts/test/fixtures/` and point a config's `txData` at it to check or send that
+transaction alone with `contracts/script/apk.sh tx`.
+
 The relayer keeps its state (the last block submitted, the validator set id and keyset hash last
 installed) in `relayer.db`, a [redb](https://github.com/cberner/redb) file in the directory it runs
 from. Each submission's outcome is only logged.
@@ -109,6 +124,9 @@ All flags except `--log`, `--out` and `--force` also read the environment variab
 | `--sink-url` | `APK_SINK_URL` | `ws://127.0.0.1:9955` | the light client |
 | `--setup-file` | `APK_SETUP_FILE` | `apk381_setup.json` | the setup made by `generate-setup` |
 | `--max-backfill` | `APK_MAX_BACKFILL` | `1000` | at most this many of the latest blocks are scanned for stored justifications after a (re)connect (0: none) |
+| `--contract-address` | `APK_CONTRACT_ADDRESS` | | relay to this `BeefyClient` on the EVM node at `--sink-url` instead of the light client |
+| | `PRIVATE_KEY`, or `MNEMONIC` (+ `MNEMONIC_INDEX`, default 0) | | with `--contract-address`, required: the `BeefyClient` owner's key, from the environment only (`start-relayer.sh` reads `.env`); exactly one of the two |
+| `--tx-data-dir` | `TX_DATA_DIR` | `tx_data` | with `--contract-address`: each transaction's arguments are written here as JSON, for `contracts/script/apk.sh tx` |
 | `--log` | | `info` | log filter, e.g. `info,apk_relayer::node=debug` (both modes) |
 
 The light client (`rust-light-client`):
@@ -124,6 +142,20 @@ The light client (`rust-light-client`):
 > its own keyset, or install a keyset under set id `u64::MAX` so that every later keyset is refused
 > until the light client restarts. (A different verifier key is refused: the one from the setup
 > file is set at start.) It is a local test sink; don't expose `--listen` beyond `127.0.0.1`.
+
+#### When the EVM RPC fails
+
+The contract sink sorts each failed RPC call into one of five cases (lists in `src/sink/solidity.rs`):
+
+| Error | Examples | What the relayer does |
+|---|---|---|
+| transient | "Ethereum block not found", "header not found", timeouts, dropped connections, 429, 502, 503 | tries the same call again, 5 tries in all, waiting 1, 2, 4, 8 s; then gives up on that message (`Rejected`, "rpc unavailable") and goes on with the next; a keyset install that gives up, or 3 messages in a row given up on, stop the relayer |
+| revert | any contract error, a failed gas estimate, a mined transaction with status 0 | no retry; the message is `Rejected` and the relayer goes on |
+| already sent | "already known", "nonce too low" on a resend | the earlier send got through: it waits for that transaction's receipt |
+| not mined in time | no receipt within 300 s | left pending (`Accepted`); the next message goes on; its `eth_call` check stops a duplicate |
+| anything else | wrong chain, insufficient funds, invalid sender, an answer that is not the expected JSON | the relayer stops |
+
+A transaction is signed once; a retry resends the same bytes, so a lost reply cannot become a second transaction.
 
 ### What happens when something restarts
 
@@ -271,6 +303,7 @@ src/
   apk/bw6_767/    BW6-767 points as big-endian x ‖ y (encoding.rs) and the setup file (setup.rs)
   node.rs         justification decoding, node RPC, the subscribe/backfill source loop
   sink.rs         the Sink trait, wire types, RpcSink
+  sink/solidity.rs  the BeefyClient sink: keyset and submit transactions, tx_data/ files
   store.rs        the state (relayer.db, redb)
   relay.rs        one justification: decode, validator set, aggregate, prove, submit
   supervisor.rs   source task, relay, signals

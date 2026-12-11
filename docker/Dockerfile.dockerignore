@@ -1,9 +1,11 @@
 # The build context is this repository (see the Dockerfile). Send only what the builds need: the
-# relayer, the network scripts with gen-chainspec, and the network image's entrypoint.
+# relayer, the network scripts with gen-chainspec, the network image's entrypoint, and the contracts. No keys: .env
+# files stay out.
 *
 !relayer
 !network
 !docker/network-entrypoint.sh
+!contracts
 
 relayer/target
 relayer/relayer.db
@@ -11,3 +13,14 @@ relayer/relayer_log.log
 network/run
 network/gen-chainspec/target
 **/.DS_Store
+relayer/run
+relayer/.env
+contracts/out
+contracts/cache
+contracts/broadcast
+contracts/.env
+contracts/*.env
+contracts/*.env.*
+contracts/*.log
+contracts/script/__pycache__
+**/.git

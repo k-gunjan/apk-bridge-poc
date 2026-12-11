@@ -12,6 +12,19 @@
 #
 # `setup` writes the INSECURE setup file to the `setup` volume on every `up`; the light client reads 
 # its verifier key from it and the relayer its powers. The same seed always gives the same file.
+#
+# Relaying to a BeefyClient contract instead, on Passeo Asset Hub (profile `evm`) or on a local anvil (profile `anvil`):
+#
+#   docker compose -f docker/compose.yml run --rm contracts deploy passethub  # or: deploy local, tx local sig, reset local, …
+#   docker compose -f docker/compose.yml --profile evm up --build             # + relayer-evm, sink APK_SINK_URL of relayer/.env
+#   docker compose -f docker/compose.yml --profile anvil up --build           # + anvil and relayer-anvil, sink ws://anvil:8545
+#
+# Both EVM relayers run relayer/start-relayer.sh with relayer/.env; their store and tx_data/ go to relayer/run/. Like the
+# light client's relayer they share the network container's namespace, so the node is ws://127.0.0.1:9949; only the sink
+# differs. relayer-evm needs no anvil: its sink is a public RPC. relayer-anvil overrides the sink with anvil's address.
+# `contracts` runs contracts/script/apk.sh with contracts/.env, and writes the addresses back to contracts/deploy/. It
+# shares anvil's namespace, so `local` (http://127.0.0.1:8545 in deploy/local.json) reaches anvil as on the host.
+# anvil restarts empty: then `run --rm contracts reset local` and deploy again.
 
 name: apk-bridge-poc
 
@@ -46,7 +59,7 @@ services:
     build:
       <<: *build
       target: relayer
-    command: ["generate-setup", "--out", "/setup/apk381_setup.json", "--force", "--max-keyset-size", "2000"]
+    command: ["generate-setup", "--out", "/setup/apk381_setup.json", "--force", "--max-keyset-size", "128"]
     volumes:
       - setup:/setup
 
@@ -85,6 +98,69 @@ services:
       setup:
         condition: service_completed_successfully
       light-client:
+        condition: service_started
+
+  anvil:
+    image: apk-bridge-poc/contracts
+    build:
+      <<: *build
+      target: contracts
+    profiles: [anvil, tools] # tools: `run contracts` needs it
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--hardfork", "prague", "--code-size-limit", "100000",
+      "--gas-limit", "100000000000", "--base-fee", "0", "--gas-price", "0"]
+    ports:
+      - "127.0.0.1:8545:8545"
+
+  contracts:
+    image: apk-bridge-poc/contracts # built by anvil
+    pull_policy: never
+    profiles: [tools]
+    network_mode: service:anvil
+    env_file:
+      - path: ../contracts/.env
+        required: false
+    volumes:
+      - ../contracts/deploy:/opt/apk-bridge-poc/contracts/deploy
+      - ../contracts/script:/opt/apk-bridge-poc/contracts/script
+      # The relayer's setup file, where the configs' "setup" (../relayer/apk381_setup.json) looks.
+      - setup:/opt/apk-bridge-poc/relayer:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  relayer-evm: &relayer-evm
+    image: apk-bridge-poc/relayer # built by setup
+    pull_policy: never
+    profiles: [evm]
+    network_mode: service:network
+    entrypoint: ["start-relayer.sh"]
+    env_file:
+      - path: ../relayer/.env
+        required: true
+    environment: &relayer-evm-env
+      APK_NODE_URL: ws://127.0.0.1:9949
+      APK_SETUP_FILE: /setup/apk381_setup.json
+      RUN_DIR: /state
+    volumes:
+      - setup:/setup:ro
+      - ../relayer/run:/state
+    restart: on-failure
+    depends_on: &relayer-evm-deps
+      network:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+
+  relayer-anvil:
+    <<: *relayer-evm
+    profiles: [anvil]
+    environment:
+      <<: *relayer-evm-env
+      APK_SINK_URL: ws://anvil:8545 # overrides relayer/.env
+    depends_on:
+      <<: *relayer-evm-deps
+      anvil:
         condition: service_started
 
 volumes:

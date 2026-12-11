@@ -3,9 +3,11 @@
 A proof of concept for a Polkadot → Kusama bridge built on **aggregated public key (APK) proofs**. 
 Instead of checking every BEEFY validator signature, a verifier checks one aggregate BLS
 signature and one succinct SNARK proving that the aggregate public key is the sum of the keys
-of the validators who signed. Verification cost doesn't grow with the validator set.  
+of the validators who signed. Verification cost grows only marginally with the validator set: from 5 to 1000 validators, the cost of a
+submission rises by about 1 %.  
 
-This relayer, as per the APK Bridge Model, is not trusted by the receipient chain at all and only one instance of this relayer service is technically suffient to allow trustless bridging.
+The relayer is not trusted by the recipient chain: a submission is accepted only if the signature and the proof
+verify, so one honest relayer instance is enough to keep the bridge live.
 
 The APK proof scheme is the work of the Parity Research team (formerly W3F Research):
 [paritytech/apk-proofs](https://github.com/paritytech/apk-proofs).
@@ -15,9 +17,12 @@ This work is funded by the `Kusama Network` through the Zero Knowledge and Advan
 ## What is here
 
 - **The relayer** pulls BLS-signed BEEFY justifications from a Polkadot node, aggregates the
-  signatures, generates the APK proof and submits it to a sink ( the recipient smart contract/light-client).
-- **A light client**, the sink in this PoC: a JSON-RPC server that verifies each submission and
-  keeps the latest verified received message ( beefy commitment in this case).
+  signatures, generates the APK proof and submits it to a sink (the light client or the `BeefyClient` contract).
+- **A light client** (Rust): a JSON-RPC server that verifies each submission and keeps the latest
+  verified BEEFY commitment.
+- **Solidity contracts**: `BeefyClient` and the APK verifier, deployed on Passeo Asset Hub (no BLS12-381
+  precompiles there, so the pairing and curve code run in Solidity) and on anvil. The relayer submits to them
+  the same way; see [contracts/README.md](contracts/README.md).
 - **A local network**: scripts that start Westend with BLS BEEFY keys: 5 validators by default and
   an optional archive full node.
 
@@ -146,8 +151,11 @@ This is a proof of concept. **Do not use it to secure value.**
   local.
 - **Rogue keys** are ruled out by proofs of possession: `session.set_keys` checks the BLS
   `NuggetBLSnCPPoP`, which also shows that pk_G1 and pk_G2 share the secret.
-- **The relayer node is trusted for availability, not for correctness.** A wrong justification or
-  validator set fails verification. A node that withholds justifications delays the bridge.
+- **The relayer's node is trusted for availability**: a wrong justification fails verification, and a node that
+  withholds justifications only delays the bridge. 
+- **Keysets are not yet proven**: in this PoC the relayer reads each
+  new validator set from its node and installs it, as the `BeefyClient` owner or on the light client. In production
+  the transition from current set to the next set with their commitment will be proven cryptographically, which removes the owner.
 - **Keyset padding.** apk-proofs pads the keyset with a point drawn deterministically. Any other implementation that
   computes keyset commitments must use the same padding, this affects verification, not the soundness.
 - **Local network.** Validators run with `--insecure-validator-i-know-what-i-do` (containers lack
@@ -160,6 +168,7 @@ This is a proof of concept. **Do not use it to secure value.**
 relayer/     the relayer and the light client (one crate; see relayer/README.md)
 network/     scripts that launch a local BLS-BEEFY network (5 validators + optional full node),
              and gen-chainspec, the standalone crate that builds its chain spec
+contracts/   BeefyClient and the APK verifiers (Passeo Asset Hub and EIP-2537 chains); script/apk.sh deploys them
 docker/      the Dockerfile and the compose file that run everything
 ```
 
@@ -258,6 +267,32 @@ this permission; a blocked request fails with WebSocket error 1006).
 ```bash
 docker compose -f docker/compose.yml down
 ```
+
+### Relay to the Solidity contracts (anvil or Passeo Asset Hub)
+
+The `contracts` image holds Foundry and the compiled contracts; the `contracts`
+service runs [`contracts/script/apk.sh`](contracts/README.md#deploy-and-send-scriptapksh) and writes the addresses it
+deploys back to `contracts/deploy/<net>.json`. Keys come from `contracts/.env` and `relayer/.env` (copy each
+`.env.example`): the deployer owns the BeefyClient, so both hold the same key.
+
+```bash
+docker compose -f docker/compose.yml run --rm contracts deploy local         # or passethub
+# relayer/.env: APK_CONTRACT_ADDRESS (printed by deploy), APK_SINK_URL wss://eth-rpc-testnet.polkadot.io/ (Hub)
+docker compose -f docker/compose.yml --profile evm up --build      # Passeo Asset Hub: relayer-evm, no anvil
+docker compose -f docker/compose.yml --profile anvil up --build    # local: anvil + relayer-anvil (sink ws://anvil:8545)
+```
+
+One transaction from a fixture, without the relayer: set the config's `txData` (e.g. in `contracts/deploy/local.json`)
+to a file in `contracts/test/fixtures/`, such as `test/fixtures/demo/3-apk-500.json`, then:
+
+```bash
+docker compose -f docker/compose.yml run --rm contracts tx local keyset --send
+docker compose -f docker/compose.yml run --rm contracts tx local submit --send
+```
+
+`relayer-evm` and `relayer-anvil` share the network container's namespace like `relayer`; only the sink differs. Each
+keeps its store and `tx_data/` in `relayer/run/<BeefyClient>/`. anvil starts empty on every `up`; then
+`run --rm contracts reset local` and deploy again.
 
 Use `down` before `up`: every `up` after a `down` starts a fresh chain and a fresh relayer state.
 After a plain stop (Ctrl-C), `up` restarts the network from genesis but reuses the relayer's old

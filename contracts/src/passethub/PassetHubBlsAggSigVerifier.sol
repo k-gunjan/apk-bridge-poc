@@ -5,7 +5,7 @@ import {IBlsAggSigVerifier} from "../IBlsAggSigVerifier.sol";
 import {Bls381} from "./bls12381/Bls381.sol";
 
 /// Aggregate BLS12-381 signature check for BEEFY, as `BlsAggSigVerifier`, for chains without the EIP-2537
-/// precompiles such as Polkadot Hub: the curve arithmetic, the hash to G1 and the pairing run in Solidity, with only
+/// precompiles such as Passeo Asset Hub: the curve arithmetic, the hash to G1 and the pairing run in Solidity, with only
 /// the modexp precompile.
 contract PassetHubBlsAggSigVerifier is IBlsAggSigVerifier {
     /// DST ‖ len(DST) for w3f-bls TinyBLS381 (DST = 0x01).

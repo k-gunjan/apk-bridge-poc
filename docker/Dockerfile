@@ -7,6 +7,7 @@
 #   relayer   the apk-relayer binary and the rust-light-client example
 #   network   the polkadot node (bls-beefy-experimental, fast-runtime), gen-chainspec and the
 #             network scripts; starts 5 validators and a full node
+#   contracts Foundry (forge, cast, anvil) and the contracts, compiled; runs contracts/script/apk.sh, or anvil
 #
 # The node is polkadot-sdk PR #11149 (branch skalman--enable-bls-beefy-on-westend) at commit
 # a2a2e8216, the commit the relayer's and gen-chainspec's Cargo.lock pin for their polkadot-sdk
@@ -18,6 +19,7 @@
 
 ARG RUST_IMAGE=rust:1.96.1-bookworm
 ARG RUNTIME_IMAGE=debian:bookworm-slim
+ARG FOUNDRY_IMAGE=ghcr.io/foundry-rs/foundry:v1.8.7
 
 # The cargo registry and git caches are mounted with sharing=locked: cargo's own lock lives in
 # CARGO_HOME, outside the mounts, so stages running at the same time must not write them together.
@@ -35,11 +37,12 @@ WORKDIR /src
 # ------------------------------------------------------------------------ relayer + light client
 # polkadot-sdk crates come from git (relayer/Cargo.lock).
 FROM toolchain AS relayer-build
+ARG TARGETARCH
 COPY relayer relayer
 WORKDIR /src/relayer
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 	--mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
-	--mount=type=cache,target=/src/relayer/target \
+	--mount=type=cache,id=relayer-target-${TARGETARCH},target=/src/relayer/target \
 	cargo build --locked --release --bin apk-relayer --example rust-light-client \
 	&& mkdir -p /out \
 	&& cp target/release/apk-relayer target/release/examples/rust-light-client /out/
@@ -47,11 +50,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 # ---------------------------------------------------------------------------------- gen-chainspec
 # sp-core comes from git (network/gen-chainspec/Cargo.lock).
 FROM toolchain AS gen-chainspec-build
+ARG TARGETARCH
 COPY network/gen-chainspec network/gen-chainspec
 WORKDIR /src/network/gen-chainspec
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 	--mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
-	--mount=type=cache,target=/src/network/gen-chainspec/target \
+	--mount=type=cache,id=gen-chainspec-target-${TARGETARCH},target=/src/network/gen-chainspec/target \
 	cargo build --locked --release \
 	&& mkdir -p /out \
 	&& cp target/release/gen-chainspec /out/
@@ -79,6 +83,7 @@ RUN apt-get update \
 	&& apt-get install -y --no-install-recommends ca-certificates \
 	&& rm -rf /var/lib/apt/lists/*
 COPY --from=relayer-build /out/ /usr/local/bin/
+COPY relayer/start-relayer.sh /usr/local/bin/
 WORKDIR /state
 ENTRYPOINT ["apk-relayer"]
 
@@ -95,3 +100,18 @@ ENV POLKADOT_BIN=/usr/local/bin/polkadot \
 	GEN_CHAINSPEC_BIN=/usr/local/bin/gen-chainspec
 WORKDIR /opt/apk-bridge-poc
 ENTRYPOINT ["network-entrypoint.sh"]
+
+# ---------------------------------------------------------------------------------- contracts
+# Foundry's own image, for its binaries only (built against an older glibc than bookworm's).
+FROM ${FOUNDRY_IMAGE} AS foundry
+
+FROM ${RUNTIME_IMAGE} AS contracts
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends bash ca-certificates jq \
+	&& rm -rf /var/lib/apt/lists/*
+COPY --from=foundry /usr/local/bin/forge /usr/local/bin/cast /usr/local/bin/anvil /usr/local/bin/
+COPY contracts /opt/apk-bridge-poc/contracts
+WORKDIR /opt/apk-bridge-poc/contracts
+# Compiled here, with solc fetched once, so a run only compiles what a mounted file changed.
+RUN forge build
+ENTRYPOINT ["script/apk.sh"]

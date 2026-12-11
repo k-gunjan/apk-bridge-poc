@@ -47,7 +47,7 @@ run() {
 	rm -f "$out"
 	local tmp status try
 	tmp=$(mktemp)
-	# Passet Hub's RPC sometimes answers a state read of forge's local run with "Ethereum block not found". That run
+	# Passeo Asset Hub's RPC sometimes answers a state read of forge's local run with "Ethereum block not found". That run
 	# comes before any broadcast, so nothing was sent: try again, up to 3 times.
 	for try in 1 2 3; do
 		status=0
