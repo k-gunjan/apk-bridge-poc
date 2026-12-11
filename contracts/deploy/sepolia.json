@@ -1,0 +1,48 @@
+{
+  "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+  "setup": "../relayer/apk381_setup.json",
+  "txData": "test/fixtures/apk.json",
+  "forgeFlags": [
+    "--slow",
+    "--non-interactive",
+    "--skip-simulation",
+    "--gas-estimate-multiplier",
+    "130"
+  ],
+  "BeefyClient": {
+    "deploy": true,
+    "address": "0x3D845E48e19d49772f926Ee6dd84260ca3e55E7e",
+    "PassetHubApkVerifier": {
+      "deploy": true,
+      "address": "0x36c9e10efd008FA5627d0551a29Bd2B74a31fB3A",
+      "PassetHubBlsAggSigVerifier": {
+        "deploy": false,
+        "address": "0x9FD075122Ff4ACb8e1d5C70b60857cD469a87A37",
+        "Pairing381": {
+          "deploy": false,
+          "address": "0xF9C1798b74Ce33e6Ae4c8dCc4595b73F90012765"
+        }
+      },
+      "HubMsm": {
+        "deploy": false,
+        "address": "0x406FA80bd9947F5E94475524cB26Fc5C797DEAC9"
+      },
+      "HubPairing": {
+        "deploy": false,
+        "address": "0x0fe33326571F6FA7fC137797D45D30fDcE78b26A",
+        "HubFinalExp": {
+          "deploy": false,
+          "address": "0x2c597AeCfa470e44c97eda7b23515F26A0036065"
+        }
+      },
+      "HubG2Lines": {
+        "deploy": false,
+        "address": "0x643109fdF743391466b2d51ca65bE334a1D7b759"
+      },
+      "BitmaskTables": {
+        "deploy": true,
+        "address": ""
+      }
+    }
+  }
+}
