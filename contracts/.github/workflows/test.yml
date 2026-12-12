@@ -28,6 +28,9 @@ jobs:
       - name: Run Forge fmt
         run: forge fmt --check
 
+      - name: Check generated code
+        run: python3 script/gen-kernel767.py --check && python3 script/gen-hub767.py --check
+
       - name: Run Forge build
         run: forge build --sizes
 

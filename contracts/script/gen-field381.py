@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Writes the straight-line assembly of the hot BLS12-381 field functions into src/passethub/bls12381/Field381.sol.
+"""Writes the straight-line assembly of the hot BLS12-381 field functions into src/hub/bls12381/Field381.sol.
 
 Solidity's legacy code generator does not inline Yul functions, and each call costs tens of gas, so the products
 and Montgomery reductions are expanded here as macros. Each generated body sits between a pair of marker comments,
@@ -205,7 +205,7 @@ BODIES = {"fp_mul": fp_mul, "fp2_mul": fp2_mul, "fp2_sqr": fp2_sqr, "fp2_add": f
           "fp2_dbl": fp2_dbl, "fp2_triple": fp2_triple, "fp2_mulnr": fp2_mulnr, "fp_addn": fp_addn, "fp_subn": fp_subn}
 
 def main():
-    f = "src/passethub/bls12381/Field381.sol"
+    f = "src/hub/bls12381/Field381.sol"
     s = open(f).read()
     for name, gen in BODIES.items():
         pat = re.compile(r"(// @gen " + name + r"\n)(.*?)( *// @end)", re.S)

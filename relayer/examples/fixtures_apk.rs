@@ -383,7 +383,7 @@ fn main() {
 	]
 	.concat();
 	let mut s = header(
-		"import {Pt} from \"../../src/common/bw6767/Curve.sol\";\nimport {Fr} from \"../../src/common/bw6767/Fr381.sol\";\n",
+		"import {Pt} from \"../../src/core/bw6767/Curve.sol\";\nimport {Fr} from \"../../src/core/bw6767/Fr381.sol\";\n",
 	);
 	s.push_str("struct ApkExpect {\n\tuint256 n;\n\tuint256 k;\n\tFr omega;\n\tFr omegaInv;\n\tFr nInv;\n\tFr r;\n\tFr phi;\n\tFr zeta;\n\tFr nu0;\n\tFr nu1;\n\tFr nu2;\n\tFr nu3;\n\tFr nu4;\n\tuint256 c;\n\tFr vanishing;\n\tFr lFirst;\n\tFr lLast;\n\tFr zetaMinusOmegaInv;\n\tFr zetaOmega;\n\tFr bZeta;\n\tFr a1;\n\tFr a2;\n\tFr a3;\n\tFr a4;\n\tFr a5;\n\tFr w;\n\tFr s0;\n\tFr s1;\n\tPt rComm;\n\tPt wComm;\n\tFr wAtZeta;\n\tPt acc;\n\tPt kproof;\n\tFr apkPlusHx;\n\tFr apkPlusHy;\n}\n\n");
 	s.push_str("/// @dev The transcript up to `shifted_linearization_evaluation`: op 0 = label + append(msg), op 1 = challenge(label).\nstruct ApkPrefix {\n\tbytes root;\n\tuint8[] ops;\n\tbytes[] labels;\n\tbytes[] msgs;\n}\n\n");
@@ -499,7 +499,7 @@ fn main() {
 
 	// ---- SerFixtures.sol ----
 	let mut sv = header(
-		"import {Pt} from \"../../src/common/bw6767/Curve.sol\";\nimport {Fr} from \"../../src/common/bw6767/Fr381.sol\";\n",
+		"import {Pt} from \"../../src/core/bw6767/Curve.sol\";\nimport {Fr} from \"../../src/core/bw6767/Fr381.sol\";\n",
 	);
 	sv.push_str("struct FrSer {\n\tFr x;\n\tbytes le;\n}\n\nstruct PtSer {\n\tPt p;\n\tbytes ser;\n}\n\nstruct BlsSer {\n\tFr x;\n\tFr y;\n\tbytes ser;\n}\n\nstruct BitmaskSer {\n\tuint256 k;\n\tbytes mask;\n\tbytes ser;\n}\n\nlibrary SerFixtures {\n");
 	let frs: Vec<Fr> = vec![Fr::zero(), Fr::one(), -Fr::one(), zeta, phi, w_at_zeta];

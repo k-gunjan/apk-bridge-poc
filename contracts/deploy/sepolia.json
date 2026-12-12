@@ -1,0 +1,57 @@
+{
+  "chain": "evm",
+  "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+  "setup": "../relayer/apk381_setup.json",
+  "txData": "test/fixtures/apk.json",
+  "forgeFlags": [
+    "--slow",
+    "--non-interactive",
+    "--skip-simulation",
+    "--gas-estimate-multiplier",
+    "130"
+  ],
+  "BeefyClient": {
+    "deploy": false,
+    "address": "0x5d6076523973C6286E4F8FCc2C630DA5673788FC",
+    "ApkVerifier": {
+      "deploy": false,
+      "address": "0x65629Aa9910f46C28aDfae46658E0E996633E227",
+      "BlsAggSigVerifier": {
+        "deploy": false,
+        "address": "0x62fECC59Ccfd548A7c2B4B58ed1cb2Fbe8BcA0ed"
+      },
+      "Msm": {
+        "deploy": false,
+        "address": "0xE232968Db55490103c30A9Cc878D57121b954ca9"
+      },
+      "Pairing": {
+        "deploy": false,
+        "address": "0x7dFAf05Ecd3e406E8E52e27aE881D943F8023166",
+        "FinalExp": {
+          "deploy": false,
+          "address": "0xC203FE98bEeb6Ed71df284E8d6990531B0380aa3"
+        }
+      },
+      "G2Lines": {
+        "deploy": false,
+        "address": "0x16b8478cdB1dd2aff7d591bCee035170EC27eC79",
+        "tables": {
+          "g2": [
+            "0x9f61A06fA2c073eeBDee6967305c5e6191c671B2",
+            "0xD06bf265b2d9219E6936127D45E85dFDF819098d",
+            "0x0d01d873fB14A5d59DBCb513BC7d767284b24D7B"
+          ],
+          "tau_g2": [
+            "0x54f8DC456f20953Db7f472B6C29f2953D9479341",
+            "0xf608602Cffad47bD337d3a9499bdF0291205850A",
+            "0x3FBDb6c6892be2a810B29AEAcd6a16EbA1E712ec"
+          ]
+        }
+      },
+      "BitmaskTables": {
+        "deploy": false,
+        "address": "0x2c3CEb41Ccff41f2A2aE0669eeF4472B0C8772Da"
+      }
+    }
+  }
+}

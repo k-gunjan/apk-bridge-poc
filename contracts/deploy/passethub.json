@@ -1,4 +1,5 @@
 {
+  "chain": "passethub",
   "rpc": "https://eth-rpc-testnet.polkadot.io/",
   "setup": "../relayer/apk381_setup.json",
   "txData": "test/fixtures/apk.json",

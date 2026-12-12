@@ -10,14 +10,19 @@ There are two verifier stacks with the same interface (`IApkVerifier`), one per 
 | | Passeo Asset Hub | EVM chains with EIP-2537 (anvil, Ethereum) |
 |---|---|---|
 | verifier | `PassetHubApkVerifier` | `ApkVerifier` |
-| BLS12-381 signature | `PassetHubBlsAggSigVerifier`: field, curve, hash to G1 and pairing in Solidity (`src/passethub/bls12381`) | `BlsAggSigVerifier`: the EIP-2537 precompiles |
-| BW6-767 arithmetic | Montgomery multiplication on the EVM stack (`src/passethub/bw6767`, `Hub*`) | products by `modexp` squarings (`src/common/bw6767`, `Kernel767`) |
+| BLS12-381 signature | `PassetHubBlsAggSigVerifier`: field, curve, hash to G1 and pairing in Solidity (`src/hub/bls12381`) | `BlsAggSigVerifier`: the EIP-2537 precompiles |
+| BW6-767 arithmetic | Montgomery multiplication on the EVM stack (`src/hub/bw6767`, `Hub*`) | products by `modexp` squarings (`src/core/bw6767`, `Kernel767`) |
 | split across txs | `checkAggSig` / `checkAggKey` record a passed check; `submit` then looks it up | no |
 
-Both share `ApkVerifierBase` (the APK proof check, `src/apk`), `G2Lines`/`HubG2Lines` (the Miller loop lines of the
+Both share `ApkVerifierBase` (the APK proof check, `src/core/apk`), `G2Lines`/`HubG2Lines` (the Miller loop lines of the
 verifier key's two G2 points, built on-chain once and stored as contract code) and `BitmaskTables` (per domain size,
 the ωⁱ tables that make the bitmask sum of `verifyAggKey` a loop of plain products). The Hub libraries are generated:
 `script/gen-hub767.py`, `script/gen-field381.py`, `script/gen-kernel767.py`.
+
+Layout: `src/core` is shared by both chains, `src/evm` is the EIP-2537 verifier stack, `src/hub` the precompile-free one;
+`test/` follows the same split. The BW6-767 algorithms (`Msm`, `Pairing`, `FinalExp`, `G2Lines`, `Fq6Slots`) live once, in
+`src/core/bw6767`; their `Hub*` copies in `src/hub/bw6767` are generated from them, so edit the core file and run
+`script/gen-hub767.py` (CI fails on a stale copy, `--check`).
 
 ```
 BeefyClient                        head, set id, keyset hash; owner installs keysets, anyone submits
@@ -44,6 +49,7 @@ and `cargo run --example fixtures` (BLS), from `relayer/`.
 ```shell
 script/apk.sh deploy <net>                                  # deploy/<net>.json, children first
 script/apk.sh tx <net> keyset|sig|apk|submit [--send]       # one transaction from a tx data file
+script/apk.sh tx <net> apk-steps [--send]                   # chain evm: the APK check in 6 transactions
 script/apk.sh reset <net>                                   # every node back to "deploy": true (a new anvil)
 ```
 
@@ -55,15 +61,18 @@ relayer's `apk381_setup.json` or a fixture: both come from the same default seed
 | config | |
 |---|---|
 | `passethub.json` | the Passeo Asset Hub stack the relayer submits to |
-| `local.json`, `local-test.json` | everything on anvil |
+| `sepolia.json` | the Ethereum Sepolia stack (`chain` `evm`) |
+| `local.json` | everything on anvil |
 
-`tx` sends the file in the config's `txData`, or `TX_DATA` if set: a fixture from `test/fixtures` or a relayer
+`tx` sends the file in the config's `txData`: a fixture from `test/fixtures` or a relayer
 `tx_data/` file copied there. Without `--send` it is a call plus a gas estimate. `keyset --send` first builds the
 bitmask table of the keyset's domain size if missing (one transaction per 511-entry chunk). `sig` and `apk` are the
-two halves of `submit` in their own transactions, for chains where one transaction cannot hold both.
+two halves of `submit` in their own transactions, for chains where one transaction cannot hold both. On Ethereum (2^24 gas per
+transaction) `apk` does not fit either: `apk-steps` runs it in 6 transactions, each under the cap.
 
 `test/fixtures/demo/` holds one BeefyClient's run over growing validator sets: 5, 5, 500, 500, 1000, 1000
-validators at set ids 1..6 and blocks 101..106.
+validators at set ids 1..6 and blocks 101..106. `test/fixtures/apk-3242.json` is the largest set whose `submit` fits one
+Passeo Asset Hub transaction (set 7, block 107).
 
 The signer comes from `.env` (see `.env.example`): `PRIVATE_KEY`, `MNEMONIC`, a Foundry keystore
 (`ETH_KEYSTORE_ACCOUNT`) or `SENDER` (an unlocked anvil account). The deployer owns the BeefyClient, so the relayer
@@ -79,3 +88,20 @@ anvil --hardfork prague --code-size-limit 100000 --gas-limit 100000000000 --base
 With Docker, `docker compose -f docker/compose.yml run --rm contracts <apk.sh arguments>` (see `docker/compose.yml`).
 More commands (sizes, gas profiles, measurements on the Hub) are in [EXPERIMENTS.md](EXPERIMENTS.md); the
 optimization history of the EVM stack in [GAS_LOG.md](GAS_LOG.md).
+
+## Verify on an explorer: `script/verify.sh`
+
+Publishes the source of every contract in a deploy config, so that explorers show calls and events in plain text:
+
+```bash
+script/verify.sh sepolia sourcify
+```
+
+```bash
+script/verify.sh passethub blockscout https://blockscout-testnet.polkadot.io/api/
+```
+
+Sourcify needs no API key; Sepolia's Blockscout (<https://eth-sepolia.blockscout.com>) shows its matches. The script
+uses each contract's compiler profile from `foundry.toml` and its library links, so run it after `forge build`, on the
+code that was deployed. It prints `ok` or `FAIL` per contract and exits non-zero if any failed.
+
