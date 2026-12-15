@@ -199,11 +199,7 @@ library Kzg {
         Opening memory o0,
         Opening memory o1,
         Fr memory c
-    )
-        internal
-        view
-        returns (bool)
-    {
+    ) internal view returns (bool) {
         (Pt memory acc, Pt memory proof) = accumulate(vk, o0, o1, c);
         return verifyAccumulated(lines, acc, proof);
     }

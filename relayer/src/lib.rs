@@ -10,7 +10,8 @@
 //!
 //! The compressed (zcash) encoding of BLS12-381 points is the same in both versions, so bytes are
 //! all that crosses between them. A test in `bls` (`arkworks_04_stays_in_bls`) fails if any file
-//! outside `bls`, other than `examples/fixtures.rs`, names w3f-bls or an arkworks 0.4 crate.
+//! outside `bls`, other than the fixture generators `examples/fixtures.rs` and `examples/fixtures_apk.rs`,
+//! names w3f-bls or an arkworks 0.4 crate.
 
 pub mod apk;
 pub mod bls;

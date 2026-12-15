@@ -111,10 +111,26 @@ library Kernel767 {
             let a := mload(slot)
             let b := mload(add(slot, 0x20))
             let c := mload(add(slot, 0x40))
-            if or(gt(a, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), and(eq(a, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), or(gt(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), iszero(lt(c, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)))))) {
+            if or(
+                gt(a, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                and(
+                    eq(a, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                    or(
+                        gt(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(
+                            eq(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                            iszero(lt(c, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))
+                        )
+                    )
+                )
+            ) {
                 let k := lt(c, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
                 c := sub(c, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
-                let k2 := or(lt(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), k))
+                let k2 :=
+                    or(
+                        lt(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(eq(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), k)
+                    )
                 b := sub(sub(b, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), k)
                 a := sub(sub(a, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), k2)
             }
@@ -139,7 +155,12 @@ library Kernel767 {
             if or(iszero(c), eq(c, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)) {
                 switch c
                 case 0 { z := iszero(or(mload(slot), mload(add(slot, 0x20)))) }
-                default { z := and(eq(mload(slot), 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), eq(mload(add(slot, 0x20)), 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9)) }
+                default {
+                    z := and(
+                        eq(mload(slot), 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                        eq(mload(add(slot, 0x20)), 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9)
+                    )
+                }
             }
         }
     }
@@ -1032,35 +1053,263 @@ library Kernel767 {
             mstore(0x2080, s)
             mstore(0x2060, add(add(mload(0x2740), mload(0x27c0)), or(c, lt(s, k))))
             ok := and(ok, staticcall(gas(), 5, 0x2000, 0x121, 0x3b40, 0x60))
-            l0 := add(mload(0x3180), mul(sub(sub(sub(sub(add(add(mload(0x3300), mload(0x3880)), mload(0x3980)), mload(0x3200)), mload(0x3400)), mload(0x3280)), mload(0x3380)), 0x3))
-            l1 := add(mload(0x3168), mul(sub(sub(sub(sub(add(add(mload(0x32e8), mload(0x3868)), mload(0x3968)), mload(0x31e8)), mload(0x33e8)), mload(0x3268)), mload(0x3368)), 0x3))
-            l2 := add(mload(0x3150), mul(sub(sub(sub(sub(add(add(mload(0x32d0), mload(0x3850)), mload(0x3950)), mload(0x31d0)), mload(0x33d0)), mload(0x3250)), mload(0x3350)), 0x3))
-            l3 := add(mload(0x3138), mul(sub(sub(sub(sub(add(add(mload(0x32b8), mload(0x3838)), mload(0x3938)), mload(0x31b8)), mload(0x33b8)), mload(0x3238)), mload(0x3338)), 0x3))
+            l0 := add(
+                mload(0x3180),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3300), mload(0x3880)), mload(0x3980)), mload(0x3200)),
+                                mload(0x3400)
+                            ),
+                            mload(0x3280)
+                        ),
+                        mload(0x3380)
+                    ),
+                    0x3
+                )
+            )
+            l1 := add(
+                mload(0x3168),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x32e8), mload(0x3868)), mload(0x3968)), mload(0x31e8)),
+                                mload(0x33e8)
+                            ),
+                            mload(0x3268)
+                        ),
+                        mload(0x3368)
+                    ),
+                    0x3
+                )
+            )
+            l2 := add(
+                mload(0x3150),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x32d0), mload(0x3850)), mload(0x3950)), mload(0x31d0)),
+                                mload(0x33d0)
+                            ),
+                            mload(0x3250)
+                        ),
+                        mload(0x3350)
+                    ),
+                    0x3
+                )
+            )
+            l3 := add(
+                mload(0x3138),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x32b8), mload(0x3838)), mload(0x3938)), mload(0x31b8)),
+                                mload(0x33b8)
+                            ),
+                            mload(0x3238)
+                        ),
+                        mload(0x3338)
+                    ),
+                    0x3
+                )
+            )
             red(0x2540, l0, l1, l2, l3)
-            l0 := add(sub(sub(mload(0x3480), mload(0x3180)), mload(0x3200)), mul(sub(sub(sub(sub(add(mload(0x3a00), mload(0x3a80)), mload(0x3280)), mload(0x3400)), mload(0x3300)), mload(0x3380)), 0x3))
-            l1 := add(sub(sub(mload(0x3468), mload(0x3168)), mload(0x31e8)), mul(sub(sub(sub(sub(add(mload(0x39e8), mload(0x3a68)), mload(0x3268)), mload(0x33e8)), mload(0x32e8)), mload(0x3368)), 0x3))
-            l2 := add(sub(sub(mload(0x3450), mload(0x3150)), mload(0x31d0)), mul(sub(sub(sub(sub(add(mload(0x39d0), mload(0x3a50)), mload(0x3250)), mload(0x33d0)), mload(0x32d0)), mload(0x3350)), 0x3))
-            l3 := add(sub(sub(mload(0x3438), mload(0x3138)), mload(0x31b8)), mul(sub(sub(sub(sub(add(mload(0x39b8), mload(0x3a38)), mload(0x3238)), mload(0x33b8)), mload(0x32b8)), mload(0x3338)), 0x3))
+            l0 := add(
+                sub(sub(mload(0x3480), mload(0x3180)), mload(0x3200)),
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x3a00), mload(0x3a80)), mload(0x3280)), mload(0x3400)), mload(0x3300)),
+                        mload(0x3380)
+                    ),
+                    0x3
+                )
+            )
+            l1 := add(
+                sub(sub(mload(0x3468), mload(0x3168)), mload(0x31e8)),
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x39e8), mload(0x3a68)), mload(0x3268)), mload(0x33e8)), mload(0x32e8)),
+                        mload(0x3368)
+                    ),
+                    0x3
+                )
+            )
+            l2 := add(
+                sub(sub(mload(0x3450), mload(0x3150)), mload(0x31d0)),
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x39d0), mload(0x3a50)), mload(0x3250)), mload(0x33d0)), mload(0x32d0)),
+                        mload(0x3350)
+                    ),
+                    0x3
+                )
+            )
+            l3 := add(
+                sub(sub(mload(0x3438), mload(0x3138)), mload(0x31b8)),
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x39b8), mload(0x3a38)), mload(0x3238)), mload(0x33b8)), mload(0x32b8)),
+                        mload(0x3338)
+                    ),
+                    0x3
+                )
+            )
             red(0x25c0, l0, l1, l2, l3)
-            l0 := add(sub(sub(add(mload(0x3200), mload(0x3500)), mload(0x3180)), mload(0x3280)), mul(sub(sub(add(mload(0x3380), mload(0x3b00)), mload(0x3300)), mload(0x3400)), 0x3))
-            l1 := add(sub(sub(add(mload(0x31e8), mload(0x34e8)), mload(0x3168)), mload(0x3268)), mul(sub(sub(add(mload(0x3368), mload(0x3ae8)), mload(0x32e8)), mload(0x33e8)), 0x3))
-            l2 := add(sub(sub(add(mload(0x31d0), mload(0x34d0)), mload(0x3150)), mload(0x3250)), mul(sub(sub(add(mload(0x3350), mload(0x3ad0)), mload(0x32d0)), mload(0x33d0)), 0x3))
-            l3 := add(sub(sub(add(mload(0x31b8), mload(0x34b8)), mload(0x3138)), mload(0x3238)), mul(sub(sub(add(mload(0x3338), mload(0x3ab8)), mload(0x32b8)), mload(0x33b8)), 0x3))
+            l0 := add(
+                sub(sub(add(mload(0x3200), mload(0x3500)), mload(0x3180)), mload(0x3280)),
+                mul(sub(sub(add(mload(0x3380), mload(0x3b00)), mload(0x3300)), mload(0x3400)), 0x3)
+            )
+            l1 := add(
+                sub(sub(add(mload(0x31e8), mload(0x34e8)), mload(0x3168)), mload(0x3268)),
+                mul(sub(sub(add(mload(0x3368), mload(0x3ae8)), mload(0x32e8)), mload(0x33e8)), 0x3)
+            )
+            l2 := add(
+                sub(sub(add(mload(0x31d0), mload(0x34d0)), mload(0x3150)), mload(0x3250)),
+                mul(sub(sub(add(mload(0x3350), mload(0x3ad0)), mload(0x32d0)), mload(0x33d0)), 0x3)
+            )
+            l3 := add(
+                sub(sub(add(mload(0x31b8), mload(0x34b8)), mload(0x3138)), mload(0x3238)),
+                mul(sub(sub(add(mload(0x3338), mload(0x3ab8)), mload(0x32b8)), mload(0x33b8)), 0x3)
+            )
             red(0x2640, l0, l1, l2, l3)
-            l0 := add(sub(sub(sub(sub(add(mload(0x3580), mload(0x3700)), mload(0x3180)), mload(0x3300)), mload(0x3200)), mload(0x3280)), mul(sub(sub(mload(0x3b80), mload(0x3380)), mload(0x3400)), 0x3))
-            l1 := add(sub(sub(sub(sub(add(mload(0x3568), mload(0x36e8)), mload(0x3168)), mload(0x32e8)), mload(0x31e8)), mload(0x3268)), mul(sub(sub(mload(0x3b68), mload(0x3368)), mload(0x33e8)), 0x3))
-            l2 := add(sub(sub(sub(sub(add(mload(0x3550), mload(0x36d0)), mload(0x3150)), mload(0x32d0)), mload(0x31d0)), mload(0x3250)), mul(sub(sub(mload(0x3b50), mload(0x3350)), mload(0x33d0)), 0x3))
-            l3 := add(sub(sub(sub(sub(add(mload(0x3538), mload(0x36b8)), mload(0x3138)), mload(0x32b8)), mload(0x31b8)), mload(0x3238)), mul(sub(sub(mload(0x3b38), mload(0x3338)), mload(0x33b8)), 0x3))
+            l0 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3580), mload(0x3700)), mload(0x3180)), mload(0x3300)), mload(0x3200)),
+                    mload(0x3280)
+                ),
+                mul(sub(sub(mload(0x3b80), mload(0x3380)), mload(0x3400)), 0x3)
+            )
+            l1 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3568), mload(0x36e8)), mload(0x3168)), mload(0x32e8)), mload(0x31e8)),
+                    mload(0x3268)
+                ),
+                mul(sub(sub(mload(0x3b68), mload(0x3368)), mload(0x33e8)), 0x3)
+            )
+            l2 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3550), mload(0x36d0)), mload(0x3150)), mload(0x32d0)), mload(0x31d0)),
+                    mload(0x3250)
+                ),
+                mul(sub(sub(mload(0x3b50), mload(0x3350)), mload(0x33d0)), 0x3)
+            )
+            l3 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3538), mload(0x36b8)), mload(0x3138)), mload(0x32b8)), mload(0x31b8)),
+                    mload(0x3238)
+                ),
+                mul(sub(sub(mload(0x3b38), mload(0x3338)), mload(0x33b8)), 0x3)
+            )
             red(0x26c0, l0, l1, l2, l3)
-            l0 := add(sub(sub(sub(sub(add(add(mload(0x3280), mload(0x3600)), mload(0x3780)), mload(0x3180)), mload(0x3380)), mload(0x3200)), mload(0x3300)), mul(mload(0x3400), 0x3))
-            l1 := add(sub(sub(sub(sub(add(add(mload(0x3268), mload(0x35e8)), mload(0x3768)), mload(0x3168)), mload(0x3368)), mload(0x31e8)), mload(0x32e8)), mul(mload(0x33e8), 0x3))
-            l2 := add(sub(sub(sub(sub(add(add(mload(0x3250), mload(0x35d0)), mload(0x3750)), mload(0x3150)), mload(0x3350)), mload(0x31d0)), mload(0x32d0)), mul(mload(0x33d0), 0x3))
-            l3 := add(sub(sub(sub(sub(add(add(mload(0x3238), mload(0x35b8)), mload(0x3738)), mload(0x3138)), mload(0x3338)), mload(0x31b8)), mload(0x32b8)), mul(mload(0x33b8), 0x3))
+            l0 := add(
+                sub(
+                    sub(
+                        sub(sub(add(add(mload(0x3280), mload(0x3600)), mload(0x3780)), mload(0x3180)), mload(0x3380)),
+                        mload(0x3200)
+                    ),
+                    mload(0x3300)
+                ),
+                mul(mload(0x3400), 0x3)
+            )
+            l1 := add(
+                sub(
+                    sub(
+                        sub(sub(add(add(mload(0x3268), mload(0x35e8)), mload(0x3768)), mload(0x3168)), mload(0x3368)),
+                        mload(0x31e8)
+                    ),
+                    mload(0x32e8)
+                ),
+                mul(mload(0x33e8), 0x3)
+            )
+            l2 := add(
+                sub(
+                    sub(
+                        sub(sub(add(add(mload(0x3250), mload(0x35d0)), mload(0x3750)), mload(0x3150)), mload(0x3350)),
+                        mload(0x31d0)
+                    ),
+                    mload(0x32d0)
+                ),
+                mul(mload(0x33d0), 0x3)
+            )
+            l3 := add(
+                sub(
+                    sub(
+                        sub(sub(add(add(mload(0x3238), mload(0x35b8)), mload(0x3738)), mload(0x3138)), mload(0x3338)),
+                        mload(0x31b8)
+                    ),
+                    mload(0x32b8)
+                ),
+                mul(mload(0x33b8), 0x3)
+            )
             red(0x2740, l0, l1, l2, l3)
-            l0 := sub(sub(sub(sub(sub(sub(add(add(mload(0x3680), mload(0x3800)), mload(0x3900)), mload(0x3180)), mload(0x3400)), mload(0x3200)), mload(0x3380)), mload(0x3280)), mload(0x3300))
-            l1 := sub(sub(sub(sub(sub(sub(add(add(mload(0x3668), mload(0x37e8)), mload(0x38e8)), mload(0x3168)), mload(0x33e8)), mload(0x31e8)), mload(0x3368)), mload(0x3268)), mload(0x32e8))
-            l2 := sub(sub(sub(sub(sub(sub(add(add(mload(0x3650), mload(0x37d0)), mload(0x38d0)), mload(0x3150)), mload(0x33d0)), mload(0x31d0)), mload(0x3350)), mload(0x3250)), mload(0x32d0))
-            l3 := sub(sub(sub(sub(sub(sub(add(add(mload(0x3638), mload(0x37b8)), mload(0x38b8)), mload(0x3138)), mload(0x33b8)), mload(0x31b8)), mload(0x3338)), mload(0x3238)), mload(0x32b8))
+            l0 := sub(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3680), mload(0x3800)), mload(0x3900)), mload(0x3180)),
+                                mload(0x3400)
+                            ),
+                            mload(0x3200)
+                        ),
+                        mload(0x3380)
+                    ),
+                    mload(0x3280)
+                ),
+                mload(0x3300)
+            )
+            l1 := sub(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3668), mload(0x37e8)), mload(0x38e8)), mload(0x3168)),
+                                mload(0x33e8)
+                            ),
+                            mload(0x31e8)
+                        ),
+                        mload(0x3368)
+                    ),
+                    mload(0x3268)
+                ),
+                mload(0x32e8)
+            )
+            l2 := sub(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3650), mload(0x37d0)), mload(0x38d0)), mload(0x3150)),
+                                mload(0x33d0)
+                            ),
+                            mload(0x31d0)
+                        ),
+                        mload(0x3350)
+                    ),
+                    mload(0x3250)
+                ),
+                mload(0x32d0)
+            )
+            l3 := sub(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3638), mload(0x37b8)), mload(0x38b8)), mload(0x3138)),
+                                mload(0x33b8)
+                            ),
+                            mload(0x31b8)
+                        ),
+                        mload(0x3338)
+                    ),
+                    mload(0x3238)
+                ),
+                mload(0x32b8)
+            )
             red(0x27c0, l0, l1, l2, l3)
             if iszero(ok) { revert(0, 0) }
         }
@@ -1453,65 +1702,257 @@ library Kernel767 {
             mstore(0x2080, s)
             mstore(0x2060, add(add(x2, mload(0x2ac0)), or(c, lt(s, k))))
             ok := and(ok, staticcall(gas(), 5, 0x2000, 0x121, 0x48c0, 0x60))
-            l0 := add(add(add(add(add(add(add(add(add(add(add(mload(0x3180), mload(0x3200)), mload(0x3280)), mload(0x3300)), mload(0x3380)), mload(0x3400)), mload(0x3480)), mload(0x3500)), mload(0x3580)), mload(0x3600)), mload(0x3680)), mload(0x3700))
-            l1 := add(add(add(add(add(add(add(add(add(add(add(mload(0x3168), mload(0x31e8)), mload(0x3268)), mload(0x32e8)), mload(0x3368)), mload(0x33e8)), mload(0x3468)), mload(0x34e8)), mload(0x3568)), mload(0x35e8)), mload(0x3668)), mload(0x36e8))
-            l2 := add(add(add(add(add(add(add(add(add(add(add(mload(0x3150), mload(0x31d0)), mload(0x3250)), mload(0x32d0)), mload(0x3350)), mload(0x33d0)), mload(0x3450)), mload(0x34d0)), mload(0x3550)), mload(0x35d0)), mload(0x3650)), mload(0x36d0))
-            l3 := add(add(add(add(add(add(add(add(add(add(add(mload(0x3138), mload(0x31b8)), mload(0x3238)), mload(0x32b8)), mload(0x3338)), mload(0x33b8)), mload(0x3438)), mload(0x34b8)), mload(0x3538)), mload(0x35b8)), mload(0x3638)), mload(0x36b8))
+            l0 := add(
+                add(
+                    add(
+                        add(
+                            add(
+                                add(
+                                    add(
+                                        add(
+                                            add(add(add(mload(0x3180), mload(0x3200)), mload(0x3280)), mload(0x3300)),
+                                            mload(0x3380)
+                                        ),
+                                        mload(0x3400)
+                                    ),
+                                    mload(0x3480)
+                                ),
+                                mload(0x3500)
+                            ),
+                            mload(0x3580)
+                        ),
+                        mload(0x3600)
+                    ),
+                    mload(0x3680)
+                ),
+                mload(0x3700)
+            )
+            l1 := add(
+                add(
+                    add(
+                        add(
+                            add(
+                                add(
+                                    add(
+                                        add(
+                                            add(add(add(mload(0x3168), mload(0x31e8)), mload(0x3268)), mload(0x32e8)),
+                                            mload(0x3368)
+                                        ),
+                                        mload(0x33e8)
+                                    ),
+                                    mload(0x3468)
+                                ),
+                                mload(0x34e8)
+                            ),
+                            mload(0x3568)
+                        ),
+                        mload(0x35e8)
+                    ),
+                    mload(0x3668)
+                ),
+                mload(0x36e8)
+            )
+            l2 := add(
+                add(
+                    add(
+                        add(
+                            add(
+                                add(
+                                    add(
+                                        add(
+                                            add(add(add(mload(0x3150), mload(0x31d0)), mload(0x3250)), mload(0x32d0)),
+                                            mload(0x3350)
+                                        ),
+                                        mload(0x33d0)
+                                    ),
+                                    mload(0x3450)
+                                ),
+                                mload(0x34d0)
+                            ),
+                            mload(0x3550)
+                        ),
+                        mload(0x35d0)
+                    ),
+                    mload(0x3650)
+                ),
+                mload(0x36d0)
+            )
+            l3 := add(
+                add(
+                    add(
+                        add(
+                            add(
+                                add(
+                                    add(
+                                        add(
+                                            add(add(add(mload(0x3138), mload(0x31b8)), mload(0x3238)), mload(0x32b8)),
+                                            mload(0x3338)
+                                        ),
+                                        mload(0x33b8)
+                                    ),
+                                    mload(0x3438)
+                                ),
+                                mload(0x34b8)
+                            ),
+                            mload(0x3538)
+                        ),
+                        mload(0x35b8)
+                    ),
+                    mload(0x3638)
+                ),
+                mload(0x36b8)
+            )
             red(0x4940, l0, l1, l2, l3)
-            l0 := sub(add(add(add(add(add(mload(0x3a00), mload(0x3c80)), mload(0x3f00)), mload(0x4180)), mload(0x4400)), mload(0x4680)), mload(0x4980))
-            l1 := sub(add(add(add(add(add(mload(0x39e8), mload(0x3c68)), mload(0x3ee8)), mload(0x4168)), mload(0x43e8)), mload(0x4668)), mload(0x4968))
-            l2 := sub(add(add(add(add(add(mload(0x39d0), mload(0x3c50)), mload(0x3ed0)), mload(0x4150)), mload(0x43d0)), mload(0x4650)), mload(0x4950))
-            l3 := sub(add(add(add(add(add(mload(0x39b8), mload(0x3c38)), mload(0x3eb8)), mload(0x4138)), mload(0x43b8)), mload(0x4638)), mload(0x4938))
+            l0 := sub(
+                add(
+                    add(add(add(add(mload(0x3a00), mload(0x3c80)), mload(0x3f00)), mload(0x4180)), mload(0x4400)),
+                    mload(0x4680)
+                ),
+                mload(0x4980)
+            )
+            l1 := sub(
+                add(
+                    add(add(add(add(mload(0x39e8), mload(0x3c68)), mload(0x3ee8)), mload(0x4168)), mload(0x43e8)),
+                    mload(0x4668)
+                ),
+                mload(0x4968)
+            )
+            l2 := sub(
+                add(
+                    add(add(add(add(mload(0x39d0), mload(0x3c50)), mload(0x3ed0)), mload(0x4150)), mload(0x43d0)),
+                    mload(0x4650)
+                ),
+                mload(0x4950)
+            )
+            l3 := sub(
+                add(
+                    add(add(add(add(mload(0x39b8), mload(0x3c38)), mload(0x3eb8)), mload(0x4138)), mload(0x43b8)),
+                    mload(0x4638)
+                ),
+                mload(0x4938)
+            )
             red(0x27c0, l0, l1, l2, l3)
             l0 := add(mload(0x4980), mul(add(mload(0x3400), mload(0x3700)), 0x2))
             l1 := add(mload(0x4968), mul(add(mload(0x33e8), mload(0x36e8)), 0x2))
             l2 := add(mload(0x4950), mul(add(mload(0x33d0), mload(0x36d0)), 0x2))
             l3 := add(mload(0x4938), mul(add(mload(0x33b8), mload(0x36b8)), 0x2))
             red(0x4940, l0, l1, l2, l3)
-            l0 := add(sub(add(add(add(add(mload(0x3980), mload(0x3c00)), mload(0x3e80)), mload(0x4100)), mload(0x4380)), mload(0x4980)), mul(mload(0x4900), 0x3))
-            l1 := add(sub(add(add(add(add(mload(0x3968), mload(0x3be8)), mload(0x3e68)), mload(0x40e8)), mload(0x4368)), mload(0x4968)), mul(mload(0x48e8), 0x3))
-            l2 := add(sub(add(add(add(add(mload(0x3950), mload(0x3bd0)), mload(0x3e50)), mload(0x40d0)), mload(0x4350)), mload(0x4950)), mul(mload(0x48d0), 0x3))
-            l3 := add(sub(add(add(add(add(mload(0x3938), mload(0x3bb8)), mload(0x3e38)), mload(0x40b8)), mload(0x4338)), mload(0x4938)), mul(mload(0x48b8), 0x3))
+            l0 := add(
+                sub(
+                    add(add(add(add(mload(0x3980), mload(0x3c00)), mload(0x3e80)), mload(0x4100)), mload(0x4380)),
+                    mload(0x4980)
+                ),
+                mul(mload(0x4900), 0x3)
+            )
+            l1 := add(
+                sub(
+                    add(add(add(add(mload(0x3968), mload(0x3be8)), mload(0x3e68)), mload(0x40e8)), mload(0x4368)),
+                    mload(0x4968)
+                ),
+                mul(mload(0x48e8), 0x3)
+            )
+            l2 := add(
+                sub(
+                    add(add(add(add(mload(0x3950), mload(0x3bd0)), mload(0x3e50)), mload(0x40d0)), mload(0x4350)),
+                    mload(0x4950)
+                ),
+                mul(mload(0x48d0), 0x3)
+            )
+            l3 := add(
+                sub(
+                    add(add(add(add(mload(0x3938), mload(0x3bb8)), mload(0x3e38)), mload(0x40b8)), mload(0x4338)),
+                    mload(0x4938)
+                ),
+                mul(mload(0x48b8), 0x3)
+            )
             red(0x2740, l0, l1, l2, l3)
             l0 := add(mload(0x4980), mul(add(mload(0x3380), mload(0x3680)), 0x2))
             l1 := add(mload(0x4968), mul(add(mload(0x3368), mload(0x3668)), 0x2))
             l2 := add(mload(0x4950), mul(add(mload(0x3350), mload(0x3650)), 0x2))
             l3 := add(mload(0x4938), mul(add(mload(0x3338), mload(0x3638)), 0x2))
             red(0x4940, l0, l1, l2, l3)
-            l0 := add(sub(add(add(add(mload(0x3900), mload(0x3b80)), mload(0x3e00)), mload(0x4080)), mload(0x4980)), mul(add(mload(0x4600), mload(0x4880)), 0x3))
-            l1 := add(sub(add(add(add(mload(0x38e8), mload(0x3b68)), mload(0x3de8)), mload(0x4068)), mload(0x4968)), mul(add(mload(0x45e8), mload(0x4868)), 0x3))
-            l2 := add(sub(add(add(add(mload(0x38d0), mload(0x3b50)), mload(0x3dd0)), mload(0x4050)), mload(0x4950)), mul(add(mload(0x45d0), mload(0x4850)), 0x3))
-            l3 := add(sub(add(add(add(mload(0x38b8), mload(0x3b38)), mload(0x3db8)), mload(0x4038)), mload(0x4938)), mul(add(mload(0x45b8), mload(0x4838)), 0x3))
+            l0 := add(
+                sub(add(add(add(mload(0x3900), mload(0x3b80)), mload(0x3e00)), mload(0x4080)), mload(0x4980)),
+                mul(add(mload(0x4600), mload(0x4880)), 0x3)
+            )
+            l1 := add(
+                sub(add(add(add(mload(0x38e8), mload(0x3b68)), mload(0x3de8)), mload(0x4068)), mload(0x4968)),
+                mul(add(mload(0x45e8), mload(0x4868)), 0x3)
+            )
+            l2 := add(
+                sub(add(add(add(mload(0x38d0), mload(0x3b50)), mload(0x3dd0)), mload(0x4050)), mload(0x4950)),
+                mul(add(mload(0x45d0), mload(0x4850)), 0x3)
+            )
+            l3 := add(
+                sub(add(add(add(mload(0x38b8), mload(0x3b38)), mload(0x3db8)), mload(0x4038)), mload(0x4938)),
+                mul(add(mload(0x45b8), mload(0x4838)), 0x3)
+            )
             red(0x26c0, l0, l1, l2, l3)
             l0 := add(mload(0x4980), mul(add(mload(0x3300), mload(0x3600)), 0x2))
             l1 := add(mload(0x4968), mul(add(mload(0x32e8), mload(0x35e8)), 0x2))
             l2 := add(mload(0x4950), mul(add(mload(0x32d0), mload(0x35d0)), 0x2))
             l3 := add(mload(0x4938), mul(add(mload(0x32b8), mload(0x35b8)), 0x2))
             red(0x4940, l0, l1, l2, l3)
-            l0 := add(sub(add(add(mload(0x3880), mload(0x3b00)), mload(0x3d80)), mload(0x4980)), mul(add(add(mload(0x4300), mload(0x4580)), mload(0x4800)), 0x3))
-            l1 := add(sub(add(add(mload(0x3868), mload(0x3ae8)), mload(0x3d68)), mload(0x4968)), mul(add(add(mload(0x42e8), mload(0x4568)), mload(0x47e8)), 0x3))
-            l2 := add(sub(add(add(mload(0x3850), mload(0x3ad0)), mload(0x3d50)), mload(0x4950)), mul(add(add(mload(0x42d0), mload(0x4550)), mload(0x47d0)), 0x3))
-            l3 := add(sub(add(add(mload(0x3838), mload(0x3ab8)), mload(0x3d38)), mload(0x4938)), mul(add(add(mload(0x42b8), mload(0x4538)), mload(0x47b8)), 0x3))
+            l0 := add(
+                sub(add(add(mload(0x3880), mload(0x3b00)), mload(0x3d80)), mload(0x4980)),
+                mul(add(add(mload(0x4300), mload(0x4580)), mload(0x4800)), 0x3)
+            )
+            l1 := add(
+                sub(add(add(mload(0x3868), mload(0x3ae8)), mload(0x3d68)), mload(0x4968)),
+                mul(add(add(mload(0x42e8), mload(0x4568)), mload(0x47e8)), 0x3)
+            )
+            l2 := add(
+                sub(add(add(mload(0x3850), mload(0x3ad0)), mload(0x3d50)), mload(0x4950)),
+                mul(add(add(mload(0x42d0), mload(0x4550)), mload(0x47d0)), 0x3)
+            )
+            l3 := add(
+                sub(add(add(mload(0x3838), mload(0x3ab8)), mload(0x3d38)), mload(0x4938)),
+                mul(add(add(mload(0x42b8), mload(0x4538)), mload(0x47b8)), 0x3)
+            )
             red(0x2640, l0, l1, l2, l3)
             l0 := add(mload(0x4980), mul(add(mload(0x3280), mload(0x3580)), 0x2))
             l1 := add(mload(0x4968), mul(add(mload(0x3268), mload(0x3568)), 0x2))
             l2 := add(mload(0x4950), mul(add(mload(0x3250), mload(0x3550)), 0x2))
             l3 := add(mload(0x4938), mul(add(mload(0x3238), mload(0x3538)), 0x2))
             red(0x4940, l0, l1, l2, l3)
-            l0 := add(sub(add(mload(0x3800), mload(0x3a80)), mload(0x4980)), mul(add(add(add(mload(0x4000), mload(0x4280)), mload(0x4500)), mload(0x4780)), 0x3))
-            l1 := add(sub(add(mload(0x37e8), mload(0x3a68)), mload(0x4968)), mul(add(add(add(mload(0x3fe8), mload(0x4268)), mload(0x44e8)), mload(0x4768)), 0x3))
-            l2 := add(sub(add(mload(0x37d0), mload(0x3a50)), mload(0x4950)), mul(add(add(add(mload(0x3fd0), mload(0x4250)), mload(0x44d0)), mload(0x4750)), 0x3))
-            l3 := add(sub(add(mload(0x37b8), mload(0x3a38)), mload(0x4938)), mul(add(add(add(mload(0x3fb8), mload(0x4238)), mload(0x44b8)), mload(0x4738)), 0x3))
+            l0 := add(
+                sub(add(mload(0x3800), mload(0x3a80)), mload(0x4980)),
+                mul(add(add(add(mload(0x4000), mload(0x4280)), mload(0x4500)), mload(0x4780)), 0x3)
+            )
+            l1 := add(
+                sub(add(mload(0x37e8), mload(0x3a68)), mload(0x4968)),
+                mul(add(add(add(mload(0x3fe8), mload(0x4268)), mload(0x44e8)), mload(0x4768)), 0x3)
+            )
+            l2 := add(
+                sub(add(mload(0x37d0), mload(0x3a50)), mload(0x4950)),
+                mul(add(add(add(mload(0x3fd0), mload(0x4250)), mload(0x44d0)), mload(0x4750)), 0x3)
+            )
+            l3 := add(
+                sub(add(mload(0x37b8), mload(0x3a38)), mload(0x4938)),
+                mul(add(add(add(mload(0x3fb8), mload(0x4238)), mload(0x44b8)), mload(0x4738)), 0x3)
+            )
             red(0x25c0, l0, l1, l2, l3)
             l0 := add(mload(0x4980), mul(add(mload(0x3200), mload(0x3500)), 0x2))
             l1 := add(mload(0x4968), mul(add(mload(0x31e8), mload(0x34e8)), 0x2))
             l2 := add(mload(0x4950), mul(add(mload(0x31d0), mload(0x34d0)), 0x2))
             l3 := add(mload(0x4938), mul(add(mload(0x31b8), mload(0x34b8)), 0x2))
             red(0x4940, l0, l1, l2, l3)
-            l0 := add(sub(mload(0x3780), mload(0x4980)), mul(add(add(add(add(mload(0x3d00), mload(0x3f80)), mload(0x4200)), mload(0x4480)), mload(0x4700)), 0x3))
-            l1 := add(sub(mload(0x3768), mload(0x4968)), mul(add(add(add(add(mload(0x3ce8), mload(0x3f68)), mload(0x41e8)), mload(0x4468)), mload(0x46e8)), 0x3))
-            l2 := add(sub(mload(0x3750), mload(0x4950)), mul(add(add(add(add(mload(0x3cd0), mload(0x3f50)), mload(0x41d0)), mload(0x4450)), mload(0x46d0)), 0x3))
-            l3 := add(sub(mload(0x3738), mload(0x4938)), mul(add(add(add(add(mload(0x3cb8), mload(0x3f38)), mload(0x41b8)), mload(0x4438)), mload(0x46b8)), 0x3))
+            l0 := add(
+                sub(mload(0x3780), mload(0x4980)),
+                mul(add(add(add(add(mload(0x3d00), mload(0x3f80)), mload(0x4200)), mload(0x4480)), mload(0x4700)), 0x3)
+            )
+            l1 := add(
+                sub(mload(0x3768), mload(0x4968)),
+                mul(add(add(add(add(mload(0x3ce8), mload(0x3f68)), mload(0x41e8)), mload(0x4468)), mload(0x46e8)), 0x3)
+            )
+            l2 := add(
+                sub(mload(0x3750), mload(0x4950)),
+                mul(add(add(add(add(mload(0x3cd0), mload(0x3f50)), mload(0x41d0)), mload(0x4450)), mload(0x46d0)), 0x3)
+            )
+            l3 := add(
+                sub(mload(0x3738), mload(0x4938)),
+                mul(add(add(add(add(mload(0x3cb8), mload(0x3f38)), mload(0x41b8)), mload(0x4438)), mload(0x46b8)), 0x3)
+            )
             red(0x2540, l0, l1, l2, l3)
             if iszero(ok) { revert(0, 0) }
         }
@@ -1707,35 +2148,203 @@ library Kernel767 {
             mstore(0x2080, s)
             mstore(0x2060, add(add(x2, mload(0x27c0)), or(c, lt(s, k))))
             ok := and(ok, staticcall(gas(), 5, 0x2000, 0x121, 0x3cc0, 0x60))
-            l0 := add(mul(sub(sub(sub(sub(add(mload(0x3980), mload(0x3c00)), mload(0x3680)), mload(0x3380)), mload(0x3600)), mload(0x3400)), 0x3), mul(mload(0x2580), 0x4))
-            l1 := add(mul(sub(sub(sub(sub(add(mload(0x3968), mload(0x3be8)), mload(0x3668)), mload(0x3368)), mload(0x35e8)), mload(0x33e8)), 0x3), mul(mload(0x2568), 0x4))
-            l2 := add(mul(sub(sub(sub(sub(add(mload(0x3950), mload(0x3bd0)), mload(0x3650)), mload(0x3350)), mload(0x35d0)), mload(0x33d0)), 0x3), mul(mload(0x2550), 0x4))
-            l3 := add(mul(sub(sub(sub(sub(add(mload(0x3938), mload(0x3bb8)), mload(0x3638)), mload(0x3338)), mload(0x35b8)), mload(0x33b8)), 0x3), mul(mload(0x2538), 0x4))
+            l0 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x3980), mload(0x3c00)), mload(0x3680)), mload(0x3380)), mload(0x3600)),
+                        mload(0x3400)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x2580), 0x4)
+            )
+            l1 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x3968), mload(0x3be8)), mload(0x3668)), mload(0x3368)), mload(0x35e8)),
+                        mload(0x33e8)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x2568), 0x4)
+            )
+            l2 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x3950), mload(0x3bd0)), mload(0x3650)), mload(0x3350)), mload(0x35d0)),
+                        mload(0x33d0)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x2550), 0x4)
+            )
+            l3 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x3938), mload(0x3bb8)), mload(0x3638)), mload(0x3338)), mload(0x35b8)),
+                        mload(0x33b8)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x2538), 0x4)
+            )
             red(0x2540, l0, l1, l2, l3)
-            l0 := add(mul(sub(sub(sub(sub(add(mload(0x3a00), mload(0x3c80)), mload(0x3700)), mload(0x3380)), mload(0x3680)), mload(0x3400)), 0x3), mul(mload(0x2600), 0x4))
-            l1 := add(mul(sub(sub(sub(sub(add(mload(0x39e8), mload(0x3c68)), mload(0x36e8)), mload(0x3368)), mload(0x3668)), mload(0x33e8)), 0x3), mul(mload(0x25e8), 0x4))
-            l2 := add(mul(sub(sub(sub(sub(add(mload(0x39d0), mload(0x3c50)), mload(0x36d0)), mload(0x3350)), mload(0x3650)), mload(0x33d0)), 0x3), mul(mload(0x25d0), 0x4))
-            l3 := add(mul(sub(sub(sub(sub(add(mload(0x39b8), mload(0x3c38)), mload(0x36b8)), mload(0x3338)), mload(0x3638)), mload(0x33b8)), 0x3), mul(mload(0x25b8), 0x4))
+            l0 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x3a00), mload(0x3c80)), mload(0x3700)), mload(0x3380)), mload(0x3680)),
+                        mload(0x3400)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x2600), 0x4)
+            )
+            l1 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x39e8), mload(0x3c68)), mload(0x36e8)), mload(0x3368)), mload(0x3668)),
+                        mload(0x33e8)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x25e8), 0x4)
+            )
+            l2 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x39d0), mload(0x3c50)), mload(0x36d0)), mload(0x3350)), mload(0x3650)),
+                        mload(0x33d0)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x25d0), 0x4)
+            )
+            l3 := add(
+                mul(
+                    sub(
+                        sub(sub(sub(add(mload(0x39b8), mload(0x3c38)), mload(0x36b8)), mload(0x3338)), mload(0x3638)),
+                        mload(0x33b8)
+                    ),
+                    0x3
+                ),
+                mul(mload(0x25b8), 0x4)
+            )
             red(0x25c0, l0, l1, l2, l3)
-            l0 := add(add(sub(sub(mload(0x3780), mload(0x3480)), mload(0x3380)), mul(sub(sub(mload(0x3d00), mload(0x3700)), mload(0x3400)), 0x3)), mul(mload(0x2680), 0x4))
-            l1 := add(add(sub(sub(mload(0x3768), mload(0x3468)), mload(0x3368)), mul(sub(sub(mload(0x3ce8), mload(0x36e8)), mload(0x33e8)), 0x3)), mul(mload(0x2668), 0x4))
-            l2 := add(add(sub(sub(mload(0x3750), mload(0x3450)), mload(0x3350)), mul(sub(sub(mload(0x3cd0), mload(0x36d0)), mload(0x33d0)), 0x3)), mul(mload(0x2650), 0x4))
-            l3 := add(add(sub(sub(mload(0x3738), mload(0x3438)), mload(0x3338)), mul(sub(sub(mload(0x3cb8), mload(0x36b8)), mload(0x33b8)), 0x3)), mul(mload(0x2638), 0x4))
+            l0 := add(
+                add(
+                    sub(sub(mload(0x3780), mload(0x3480)), mload(0x3380)),
+                    mul(sub(sub(mload(0x3d00), mload(0x3700)), mload(0x3400)), 0x3)
+                ),
+                mul(mload(0x2680), 0x4)
+            )
+            l1 := add(
+                add(
+                    sub(sub(mload(0x3768), mload(0x3468)), mload(0x3368)),
+                    mul(sub(sub(mload(0x3ce8), mload(0x36e8)), mload(0x33e8)), 0x3)
+                ),
+                mul(mload(0x2668), 0x4)
+            )
+            l2 := add(
+                add(
+                    sub(sub(mload(0x3750), mload(0x3450)), mload(0x3350)),
+                    mul(sub(sub(mload(0x3cd0), mload(0x36d0)), mload(0x33d0)), 0x3)
+                ),
+                mul(mload(0x2650), 0x4)
+            )
+            l3 := add(
+                add(
+                    sub(sub(mload(0x3738), mload(0x3438)), mload(0x3338)),
+                    mul(sub(sub(mload(0x3cb8), mload(0x36b8)), mload(0x33b8)), 0x3)
+                ),
+                mul(mload(0x2638), 0x4)
+            )
             red(0x2640, l0, l1, l2, l3)
-            l0 := add(sub(sub(sub(sub(add(mload(0x3800), mload(0x3a80)), mload(0x3500)), mload(0x3380)), mload(0x3480)), mload(0x3400)), mul(mload(0x2700), 0x4))
-            l1 := add(sub(sub(sub(sub(add(mload(0x37e8), mload(0x3a68)), mload(0x34e8)), mload(0x3368)), mload(0x3468)), mload(0x33e8)), mul(mload(0x26e8), 0x4))
-            l2 := add(sub(sub(sub(sub(add(mload(0x37d0), mload(0x3a50)), mload(0x34d0)), mload(0x3350)), mload(0x3450)), mload(0x33d0)), mul(mload(0x26d0), 0x4))
-            l3 := add(sub(sub(sub(sub(add(mload(0x37b8), mload(0x3a38)), mload(0x34b8)), mload(0x3338)), mload(0x3438)), mload(0x33b8)), mul(mload(0x26b8), 0x4))
+            l0 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3800), mload(0x3a80)), mload(0x3500)), mload(0x3380)), mload(0x3480)),
+                    mload(0x3400)
+                ),
+                mul(mload(0x2700), 0x4)
+            )
+            l1 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x37e8), mload(0x3a68)), mload(0x34e8)), mload(0x3368)), mload(0x3468)),
+                    mload(0x33e8)
+                ),
+                mul(mload(0x26e8), 0x4)
+            )
+            l2 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x37d0), mload(0x3a50)), mload(0x34d0)), mload(0x3350)), mload(0x3450)),
+                    mload(0x33d0)
+                ),
+                mul(mload(0x26d0), 0x4)
+            )
+            l3 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x37b8), mload(0x3a38)), mload(0x34b8)), mload(0x3338)), mload(0x3438)),
+                    mload(0x33b8)
+                ),
+                mul(mload(0x26b8), 0x4)
+            )
             red(0x26c0, l0, l1, l2, l3)
-            l0 := add(sub(sub(sub(sub(add(mload(0x3880), mload(0x3b00)), mload(0x3580)), mload(0x3380)), mload(0x3500)), mload(0x3400)), mul(mload(0x2780), 0x4))
-            l1 := add(sub(sub(sub(sub(add(mload(0x3868), mload(0x3ae8)), mload(0x3568)), mload(0x3368)), mload(0x34e8)), mload(0x33e8)), mul(mload(0x2768), 0x4))
-            l2 := add(sub(sub(sub(sub(add(mload(0x3850), mload(0x3ad0)), mload(0x3550)), mload(0x3350)), mload(0x34d0)), mload(0x33d0)), mul(mload(0x2750), 0x4))
-            l3 := add(sub(sub(sub(sub(add(mload(0x3838), mload(0x3ab8)), mload(0x3538)), mload(0x3338)), mload(0x34b8)), mload(0x33b8)), mul(mload(0x2738), 0x4))
+            l0 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3880), mload(0x3b00)), mload(0x3580)), mload(0x3380)), mload(0x3500)),
+                    mload(0x3400)
+                ),
+                mul(mload(0x2780), 0x4)
+            )
+            l1 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3868), mload(0x3ae8)), mload(0x3568)), mload(0x3368)), mload(0x34e8)),
+                    mload(0x33e8)
+                ),
+                mul(mload(0x2768), 0x4)
+            )
+            l2 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3850), mload(0x3ad0)), mload(0x3550)), mload(0x3350)), mload(0x34d0)),
+                    mload(0x33d0)
+                ),
+                mul(mload(0x2750), 0x4)
+            )
+            l3 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3838), mload(0x3ab8)), mload(0x3538)), mload(0x3338)), mload(0x34b8)),
+                    mload(0x33b8)
+                ),
+                mul(mload(0x2738), 0x4)
+            )
             red(0x2740, l0, l1, l2, l3)
-            l0 := add(sub(sub(sub(sub(add(mload(0x3900), mload(0x3b80)), mload(0x3600)), mload(0x3380)), mload(0x3580)), mload(0x3400)), mul(mload(0x2800), 0x4))
-            l1 := add(sub(sub(sub(sub(add(mload(0x38e8), mload(0x3b68)), mload(0x35e8)), mload(0x3368)), mload(0x3568)), mload(0x33e8)), mul(mload(0x27e8), 0x4))
-            l2 := add(sub(sub(sub(sub(add(mload(0x38d0), mload(0x3b50)), mload(0x35d0)), mload(0x3350)), mload(0x3550)), mload(0x33d0)), mul(mload(0x27d0), 0x4))
-            l3 := add(sub(sub(sub(sub(add(mload(0x38b8), mload(0x3b38)), mload(0x35b8)), mload(0x3338)), mload(0x3538)), mload(0x33b8)), mul(mload(0x27b8), 0x4))
+            l0 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3900), mload(0x3b80)), mload(0x3600)), mload(0x3380)), mload(0x3580)),
+                    mload(0x3400)
+                ),
+                mul(mload(0x2800), 0x4)
+            )
+            l1 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x38e8), mload(0x3b68)), mload(0x35e8)), mload(0x3368)), mload(0x3568)),
+                    mload(0x33e8)
+                ),
+                mul(mload(0x27e8), 0x4)
+            )
+            l2 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x38d0), mload(0x3b50)), mload(0x35d0)), mload(0x3350)), mload(0x3550)),
+                    mload(0x33d0)
+                ),
+                mul(mload(0x27d0), 0x4)
+            )
+            l3 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x38b8), mload(0x3b38)), mload(0x35b8)), mload(0x3338)), mload(0x3538)),
+                    mload(0x33b8)
+                ),
+                mul(mload(0x27b8), 0x4)
+            )
             red(0x27c0, l0, l1, l2, l3)
             if iszero(ok) { revert(0, 0) }
         }

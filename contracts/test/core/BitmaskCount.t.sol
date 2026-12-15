@@ -31,7 +31,9 @@ contract BitmaskCountTest is Test {
     function test_countOnesEdges() public view {
         for (uint256 len = 0; len < 70; len++) {
             bytes memory m = new bytes(len);
-            for (uint256 i = 0; i < len; i++) m[i] = 0xff;
+            for (uint256 i = 0; i < len; i++) {
+                m[i] = 0xff;
+            }
             assertEq(h.count(m), 8 * len);
             if (len > 0) m[len - 1] = 0x81;
             assertEq(h.count(m), h.ref(m));

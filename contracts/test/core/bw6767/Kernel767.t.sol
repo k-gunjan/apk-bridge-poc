@@ -248,7 +248,8 @@ contract Kernel767Test is Test {
         uint256 b2 = (Fq767.P_B << 1) | (Fq767.P_C >> 255);
         uint256 c2 = Fq767.P_C << 1;
         Fq memory big = Fq(0, 0, type(uint128).max);
-        Fq[5] memory ys = [Fq(0, b2 + 1, 0), Fq(0, b2 + 1, 1), Fq(0, b2, c2 + 1), Fq(0, b2, type(uint256).max), Fq(0, b2, c2)];
+        Fq[5] memory ys =
+            [Fq(0, b2 + 1, 0), Fq(0, b2 + 1, 1), Fq(0, b2, c2 + 1), Fq(0, b2, type(uint256).max), Fq(0, b2, c2)];
         for (uint256 i = 0; i < 5; i++) {
             for (uint256 j = 0; j < 2; j++) {
                 Fq memory x = j == 0 ? big : Fq767.zero();
@@ -362,9 +363,7 @@ contract Kernel767Test is Test {
 
     /// 4 f (1 + w x v^2 + u y v^3)
     function _line(Fq6 memory f, Fq[2] memory l, Fq[2] memory p) internal view returns (Fq6 memory) {
-        return _double6(
-            _double6(Fq6Lib.mulBy014(f, Fq767.one(), Fq767.mul(l[0], p[0]), Fq767.mul(l[1], p[1])))
-        );
+        return _double6(_double6(Fq6Lib.mulBy014(f, Fq767.one(), Fq767.mul(l[0], p[0]), Fq767.mul(l[1], p[1]))));
     }
 
     function _affine(Fq[6] memory o) internal view returns (Pt memory) {
@@ -555,7 +554,8 @@ contract Kernel767Test is Test {
         Fr[] memory ks = new Fr[](4);
         Fr memory k = _randomFr(5);
         for (uint256 m = 0; m < 4; m++) {
-            (ps[0], ps[1], ps[2], ps[3]) = (g, m & 1 == 0 ? g : Curve.neg(g), m & 2 == 0 ? g : _phi(g), Curve.infinity());
+            (ps[0], ps[1], ps[2], ps[3]) =
+            (g, m & 1 == 0 ? g : Curve.neg(g), m & 2 == 0 ? g : _phi(g), Curve.infinity());
             for (uint256 i = 0; i < 4; i++) {
                 ks[i] = Fr(k.hi, k.lo);
             }

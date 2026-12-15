@@ -79,7 +79,13 @@ library Apk {
         Transcript memory t = TranscriptLib.newLabeled(NAME);
         TranscriptLib.appendLabeled(t, "domain_size", ArkSerialize.u64le(s.keysetCommitment.domainSize));
         TranscriptLib.appendLabeled(t, "domain_generator", ArkSerialize.fr(s.domain.omega));
-        TranscriptLib.appendLabeled(t, "vk", abi.encodePacked(ArkSerialize.bw6Affine(s.vk.g1), ArkSerialize.bw6Affine(s.vk.g2), ArkSerialize.bw6Affine(s.vk.tauG2)));
+        TranscriptLib.appendLabeled(
+            t,
+            "vk",
+            abi.encodePacked(
+                ArkSerialize.bw6Affine(s.vk.g1), ArkSerialize.bw6Affine(s.vk.g2), ArkSerialize.bw6Affine(s.vk.tauG2)
+            )
+        );
         TranscriptLib.appendLabeled(
             t,
             "keyset_commitment",
@@ -109,7 +115,11 @@ library Apk {
     }
 
     /// @dev The apk, decoded, after a check of the bitmask's length and padding. Reverts on a malformed input.
-    function inputs(Installed memory s, bytes memory apk, bytes memory mask) internal pure returns (Fr memory, Fr memory) {
+    function inputs(Installed memory s, bytes memory apk, bytes memory mask)
+        internal
+        pure
+        returns (Fr memory, Fr memory)
+    {
         require(_validMask(mask, s.keysetCommitment.keysetSize), "Apk: bitmask");
         return _decodeApk(apk);
     }
@@ -131,7 +141,8 @@ library Apk {
         returns (bool, LinearPair memory q, Fr memory c)
     {
         Challenges memory ch = challenges(s, ax, ay, mask, p);
-        (Lagrange memory l, Fr memory b) = DomainLib.evaluate(s.domain, ch.zeta, mask, s.keysetCommitment.keysetSize, s.tables);
+        (Lagrange memory l, Fr memory b) =
+            DomainLib.evaluate(s.domain, ch.zeta, mask, s.keysetCommitment.keysetSize, s.tables);
         AffineEvals memory e = AffineEvals(p.keyX, p.keyY, p.psX, p.psY);
         (Fr memory hx, Fr memory hy) = AffineAddition.apkPlusSeed(ax, ay);
         Fr memory w = AffineAddition.aggregate(AffineAddition.constraints(e, b, l, hx, hy), ch.phi);
@@ -146,7 +157,7 @@ library Apk {
     function claimPoints(Installed memory s, SimpleProof memory p) internal pure returns (LinearPair memory q) {
         q.bases = new Pt[](5);
         (q.bases[0], q.bases[1], q.bases[2], q.bases[3], q.bases[4]) =
-            (s.keysetCommitment.pks0, s.keysetCommitment.pks1, p.ps0, p.ps1, p.q);
+        (s.keysetCommitment.pks0, s.keysetCommitment.pks1, p.ps0, p.ps1, p.q);
         (q.pi0, q.pi1) = (p.wProof, p.rProof);
     }
 
@@ -158,16 +169,26 @@ library Apk {
     {
         Transcript memory t = TranscriptLib.copy(s.prefix);
         TranscriptLib.appendLabeled(
-            t, "public_input", abi.encodePacked(ArkSerialize.bls12381G1Affine(ax, ay), ArkSerialize.bitmask(mask, s.keysetCommitment.keysetSize))
+            t,
+            "public_input",
+            abi.encodePacked(
+                ArkSerialize.bls12381G1Affine(ax, ay), ArkSerialize.bitmask(mask, s.keysetCommitment.keysetSize)
+            )
         );
-        TranscriptLib.appendLabeled(t, "register_commitments", abi.encodePacked(ArkSerialize.bw6Affine(p.ps0), ArkSerialize.bw6Affine(p.ps1)));
+        TranscriptLib.appendLabeled(
+            t, "register_commitments", abi.encodePacked(ArkSerialize.bw6Affine(p.ps0), ArkSerialize.bw6Affine(p.ps1))
+        );
         ch.r = _draw(t, "bitmask_aggregation");
         TranscriptLib.appendLabeled(t, "2nd_round_register_commitments", "");
         ch.phi = _draw(t, "constraints_aggregation");
         TranscriptLib.appendLabeled(t, "quotient", ArkSerialize.bw6Affine(p.q));
         ch.zeta = _draw(t, "evaluation_point");
         TranscriptLib.appendLabeled(
-            t, "register_evaluations", abi.encodePacked(ArkSerialize.fr(p.keyX), ArkSerialize.fr(p.keyY), ArkSerialize.fr(p.psX), ArkSerialize.fr(p.psY))
+            t,
+            "register_evaluations",
+            abi.encodePacked(
+                ArkSerialize.fr(p.keyX), ArkSerialize.fr(p.keyY), ArkSerialize.fr(p.psX), ArkSerialize.fr(p.psY)
+            )
         );
         TranscriptLib.appendLabeled(t, "quotient_evaluation", ArkSerialize.fr(p.qZeta));
         TranscriptLib.appendLabeled(t, "shifted_linearization_evaluation", ArkSerialize.fr(p.rZetaOmega));

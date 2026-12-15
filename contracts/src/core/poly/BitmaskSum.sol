@@ -61,10 +61,16 @@ library BitmaskSum {
     }
 
     /// @dev Writes num.hi, num.lo, den.hi, den.lo at `out`.
-    function _sum(Fr memory zeta, bytes memory mask, uint256 k, uint256 n, uint256 want, uint256 omegas, Fr memory omega, uint256[6] memory out)
-        private
-        pure
-    {
+    function _sum(
+        Fr memory zeta,
+        bytes memory mask,
+        uint256 k,
+        uint256 n,
+        uint256 want,
+        uint256 omegas,
+        Fr memory omega,
+        uint256[6] memory out
+    ) private pure {
         assembly ("memory-safe") {
             // Montgomery product (a1, a0)(b1, b0) R^-1 mod p of inputs below p: Field381's fp_mul on the stack.
             function mont(a1, a0, b1, b0) -> r1, r0 {
@@ -134,7 +140,10 @@ library BitmaskSum {
                         iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
                     )
                 ) {
-                    t2 := sub(sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    t2 := sub(
+                        sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     t1 := sub(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 r1 := t2
@@ -162,7 +171,10 @@ library BitmaskSum {
                         iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
                     )
                 ) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
             }
@@ -211,7 +223,16 @@ library BitmaskSum {
                     for {} v {} {
                         let b := and(v, sub(0, v))
                         v := xor(v, b)
-                        b := add(t, mul(add(shl(3, j), byte(mod(b, 11), 0x0000010002040007030605000000000000000000000000000000000000000000)), 48))
+                        b := add(
+                            t,
+                            mul(
+                                add(
+                                    shl(3, j),
+                                    byte(mod(b, 11), 0x0000010002040007030605000000000000000000000000000000000000000000)
+                                ),
+                                48
+                            )
+                        )
                         step(o, shr(128, mload(b)), mload(add(b, 16)))
                     }
                 }

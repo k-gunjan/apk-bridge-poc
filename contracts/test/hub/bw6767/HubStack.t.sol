@@ -68,7 +68,9 @@ contract HubStackTest is Test {
         string memory c = _link(_code("PassetHubApkVerifier"), string.concat(BW, "Pairing.sol:Pairing"), pairing);
         c = _link(c, string.concat(BW, "Msm.sol:Msm"), msm);
         // the signature verifier is not used here: any contract
-        v = IApkVerifier(_create(bytes.concat(vm.parseBytes(c), abi.encode(F.vk(), address(this), l, new BitmaskTables()))));
+        v = IApkVerifier(
+            _create(bytes.concat(vm.parseBytes(c), abi.encode(F.vk(), address(this), l, new BitmaskTables())))
+        );
         assertTrue(v.registerKeysetCommitment(F.keysetCommitment()));
     }
 
@@ -97,7 +99,8 @@ contract HubStackTest is Test {
     /// The linked libraries answer to the selectors that the verifier is compiled with.
     function test_sameSelectors() public view {
         string[2] memory a = ["Pairing", "Msm"];
-        string[2] memory f = [".methodIdentifiers['pairingCheck(Pt[],address[])']", ".methodIdentifiers['msm2(Pt[],Fr[],Fr[])']"];
+        string[2] memory f =
+            [".methodIdentifiers['pairingCheck(Pt[],address[])']", ".methodIdentifiers['msm2(Pt[],Fr[],Fr[])']"];
         for (uint256 i = 0; i < 2; i++) {
             string memory x = vm.readFile(string.concat("out/", a[i], ".sol/", a[i], ".json"));
             string memory y = vm.readFile(string.concat("out/Hub", a[i], ".sol/Hub", a[i], ".json"));

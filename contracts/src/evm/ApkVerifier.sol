@@ -5,7 +5,19 @@ import {ApkVerifierBase} from "../core/ApkVerifierBase.sol";
 import {BlsAggSigVerifier} from "./BlsAggSigVerifier.sol";
 import {G2Lines} from "../core/bw6767/G2Lines.sol";
 import {BitmaskTables} from "../core/poly/BitmaskSum.sol";
-import {Apk, Installed, Fr, Pt, LinearPair, SimpleProof, ApkProofLib, Fq6, Msm, Pairing, Kzg} from "../core/apk/Apk.sol";
+import {
+    Apk,
+    Installed,
+    Fr,
+    Pt,
+    LinearPair,
+    SimpleProof,
+    ApkProofLib,
+    Fq6,
+    Msm,
+    Pairing,
+    Kzg
+} from "../core/apk/Apk.sol";
 
 /// APK-381 verifier for EVM chains with the EIP-2537 precompiles, with the signature check of `BlsAggSigVerifier`.
 ///

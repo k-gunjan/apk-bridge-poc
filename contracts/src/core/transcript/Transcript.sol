@@ -5,7 +5,7 @@ pragma solidity ^0.8.30;
 struct Transcript {
     /// `buf` holds absorbed bytes.
     bytes buf;
-    /// `pending` counts the bytes written since the last separator, 
+    /// `pending` counts the bytes written since the last separator,
     uint256 pending;
     /// `open` says whether any write happened.
     bool open;
@@ -18,7 +18,6 @@ struct Transcript {
 /// `buf` grows like a vector: it keeps spare room after its length and doubles when that runs out, so a write
 /// copies only the new bytes.
 library TranscriptLib {
-
     function newLabeled(bytes memory label_) internal pure returns (Transcript memory t) {
         label(t, label_);
     }

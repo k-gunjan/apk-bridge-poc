@@ -79,7 +79,11 @@ library HubKernel767 {
 
     /// @dev x R mod p, 96 bytes.
     function toTable(uint256 to, Fq memory x) internal pure {
-        Fq memory r2 = Fq(0x46934a36ac9b1bf2c05798ef7eaaf6fe1d36b3be4cd6671b6daa52736b313b1a, 0xad222689039bcc040cdf09bc91d102ad3936cb7af93d105919f04775ae957064, 0x41043ed17390cd83a228d1fc62dabe2f1fac2654ac6daaa677d496e2650f9bea);
+        Fq memory r2 = Fq(
+            0x46934a36ac9b1bf2c05798ef7eaaf6fe1d36b3be4cd6671b6daa52736b313b1a,
+            0xad222689039bcc040cdf09bc91d102ad3936cb7af93d105919f04775ae957064,
+            0x41043ed17390cd83a228d1fc62dabe2f1fac2654ac6daaa677d496e2650f9bea
+        );
         uint256 a;
         uint256 b;
         assembly ("memory-safe") {
@@ -117,7 +121,12 @@ library HubKernel767 {
             if or(iszero(c), eq(c, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)) {
                 switch c
                 case 0 { z := iszero(or(mload(slot), mload(add(slot, 0x20)))) }
-                default { z := and(eq(mload(slot), 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), eq(mload(add(slot, 0x20)), 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9)) }
+                default {
+                    z := and(
+                        eq(mload(slot), 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                        eq(mload(add(slot, 0x20)), 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9)
+                    )
+                }
             }
         }
     }
@@ -602,10 +611,46 @@ library HubKernel767 {
         _add(0x4e40, 0x3340, 0x33c0);
         _mul(0x39c0, 0x4dc0, 0x4e40);
         assembly ("memory-safe") {
-            l0 := add(add(add(mload(0x3780), mul(mload(0x3480), 0x2)), mul(sub(sub(sub(sub(mload(0x3a00), mload(0x3800)), mload(0x3880)), mload(0x3700)), mload(0x3680)), 0x3)), mul(mload(0x3580), 0x6))
-            l1 := add(add(add(mload(0x3768), mul(mload(0x3468), 0x2)), mul(sub(sub(sub(sub(mload(0x39e8), mload(0x37e8)), mload(0x3868)), mload(0x36e8)), mload(0x3668)), 0x3)), mul(mload(0x3568), 0x6))
-            l2 := add(add(add(mload(0x3750), mul(mload(0x3450), 0x2)), mul(sub(sub(sub(sub(mload(0x39d0), mload(0x37d0)), mload(0x3850)), mload(0x36d0)), mload(0x3650)), 0x3)), mul(mload(0x3550), 0x6))
-            l3 := add(add(add(mload(0x3738), mul(mload(0x3438), 0x2)), mul(sub(sub(sub(sub(mload(0x39b8), mload(0x37b8)), mload(0x3838)), mload(0x36b8)), mload(0x3638)), 0x3)), mul(mload(0x3538), 0x6))
+            l0 := add(
+                add(
+                    add(mload(0x3780), mul(mload(0x3480), 0x2)),
+                    mul(
+                        sub(sub(sub(sub(mload(0x3a00), mload(0x3800)), mload(0x3880)), mload(0x3700)), mload(0x3680)),
+                        0x3
+                    )
+                ),
+                mul(mload(0x3580), 0x6)
+            )
+            l1 := add(
+                add(
+                    add(mload(0x3768), mul(mload(0x3468), 0x2)),
+                    mul(
+                        sub(sub(sub(sub(mload(0x39e8), mload(0x37e8)), mload(0x3868)), mload(0x36e8)), mload(0x3668)),
+                        0x3
+                    )
+                ),
+                mul(mload(0x3568), 0x6)
+            )
+            l2 := add(
+                add(
+                    add(mload(0x3750), mul(mload(0x3450), 0x2)),
+                    mul(
+                        sub(sub(sub(sub(mload(0x39d0), mload(0x37d0)), mload(0x3850)), mload(0x36d0)), mload(0x3650)),
+                        0x3
+                    )
+                ),
+                mul(mload(0x3550), 0x6)
+            )
+            l3 := add(
+                add(
+                    add(mload(0x3738), mul(mload(0x3438), 0x2)),
+                    mul(
+                        sub(sub(sub(sub(mload(0x39b8), mload(0x37b8)), mload(0x3838)), mload(0x36b8)), mload(0x3638)),
+                        0x3
+                    )
+                ),
+                mul(mload(0x3538), 0x6)
+            )
         }
         _red(0x2540, l0, l1, l2, l3);
         assembly ("memory-safe") {
@@ -616,10 +661,34 @@ library HubKernel767 {
         }
         _red(0x25c0, l0, l1, l2, l3);
         assembly ("memory-safe") {
-            l0 := add(add(sub(sub(sub(mload(0x3900), mload(0x3780)), mload(0x3800)), mload(0x3600)), mul(sub(mload(0x3880), mload(0x3700)), 0x3)), mul(mload(0x3500), 0x4))
-            l1 := add(add(sub(sub(sub(mload(0x38e8), mload(0x3768)), mload(0x37e8)), mload(0x35e8)), mul(sub(mload(0x3868), mload(0x36e8)), 0x3)), mul(mload(0x34e8), 0x4))
-            l2 := add(add(sub(sub(sub(mload(0x38d0), mload(0x3750)), mload(0x37d0)), mload(0x35d0)), mul(sub(mload(0x3850), mload(0x36d0)), 0x3)), mul(mload(0x34d0), 0x4))
-            l3 := add(add(sub(sub(sub(mload(0x38b8), mload(0x3738)), mload(0x37b8)), mload(0x35b8)), mul(sub(mload(0x3838), mload(0x36b8)), 0x3)), mul(mload(0x34b8), 0x4))
+            l0 := add(
+                add(
+                    sub(sub(sub(mload(0x3900), mload(0x3780)), mload(0x3800)), mload(0x3600)),
+                    mul(sub(mload(0x3880), mload(0x3700)), 0x3)
+                ),
+                mul(mload(0x3500), 0x4)
+            )
+            l1 := add(
+                add(
+                    sub(sub(sub(mload(0x38e8), mload(0x3768)), mload(0x37e8)), mload(0x35e8)),
+                    mul(sub(mload(0x3868), mload(0x36e8)), 0x3)
+                ),
+                mul(mload(0x34e8), 0x4)
+            )
+            l2 := add(
+                add(
+                    sub(sub(sub(mload(0x38d0), mload(0x3750)), mload(0x37d0)), mload(0x35d0)),
+                    mul(sub(mload(0x3850), mload(0x36d0)), 0x3)
+                ),
+                mul(mload(0x34d0), 0x4)
+            )
+            l3 := add(
+                add(
+                    sub(sub(sub(mload(0x38b8), mload(0x3738)), mload(0x37b8)), mload(0x35b8)),
+                    mul(sub(mload(0x3838), mload(0x36b8)), 0x3)
+                ),
+                mul(mload(0x34b8), 0x4)
+            )
         }
         _red(0x2640, l0, l1, l2, l3);
         assembly ("memory-safe") {
@@ -630,10 +699,34 @@ library HubKernel767 {
         }
         _red(0x26c0, l0, l1, l2, l3);
         assembly ("memory-safe") {
-            l0 := add(sub(sub(sub(sub(add(mload(0x3980), mload(0x3800)), mload(0x3780)), mload(0x3880)), mload(0x3680)), mload(0x3600)), mul(sub(mload(0x3480), mload(0x3580)), 0x2))
-            l1 := add(sub(sub(sub(sub(add(mload(0x3968), mload(0x37e8)), mload(0x3768)), mload(0x3868)), mload(0x3668)), mload(0x35e8)), mul(sub(mload(0x3468), mload(0x3568)), 0x2))
-            l2 := add(sub(sub(sub(sub(add(mload(0x3950), mload(0x37d0)), mload(0x3750)), mload(0x3850)), mload(0x3650)), mload(0x35d0)), mul(sub(mload(0x3450), mload(0x3550)), 0x2))
-            l3 := add(sub(sub(sub(sub(add(mload(0x3938), mload(0x37b8)), mload(0x3738)), mload(0x3838)), mload(0x3638)), mload(0x35b8)), mul(sub(mload(0x3438), mload(0x3538)), 0x2))
+            l0 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3980), mload(0x3800)), mload(0x3780)), mload(0x3880)), mload(0x3680)),
+                    mload(0x3600)
+                ),
+                mul(sub(mload(0x3480), mload(0x3580)), 0x2)
+            )
+            l1 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3968), mload(0x37e8)), mload(0x3768)), mload(0x3868)), mload(0x3668)),
+                    mload(0x35e8)
+                ),
+                mul(sub(mload(0x3468), mload(0x3568)), 0x2)
+            )
+            l2 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3950), mload(0x37d0)), mload(0x3750)), mload(0x3850)), mload(0x3650)),
+                    mload(0x35d0)
+                ),
+                mul(sub(mload(0x3450), mload(0x3550)), 0x2)
+            )
+            l3 := add(
+                sub(
+                    sub(sub(sub(add(mload(0x3938), mload(0x37b8)), mload(0x3738)), mload(0x3838)), mload(0x3638)),
+                    mload(0x35b8)
+                ),
+                mul(sub(mload(0x3438), mload(0x3538)), 0x2)
+            )
         }
         _red(0x2740, l0, l1, l2, l3);
         assembly ("memory-safe") {
@@ -730,45 +823,465 @@ library HubKernel767 {
         _add(0x4e40, 0x3340, 0x33c0);
         _mul(0x3cc0, 0x4dc0, 0x4e40);
         assembly ("memory-safe") {
-            l0 := add(mul(mload(0x3480), 0x2), mul(sub(sub(sub(sub(add(add(mload(0x3700), mload(0x3980)), mload(0x3800)), mload(0x3500)), mload(0x3580)), mload(0x3780)), mload(0x3880)), 0x6))
-            l1 := add(mul(mload(0x3468), 0x2), mul(sub(sub(sub(sub(add(add(mload(0x36e8), mload(0x3968)), mload(0x37e8)), mload(0x34e8)), mload(0x3568)), mload(0x3768)), mload(0x3868)), 0x6))
-            l2 := add(mul(mload(0x3450), 0x2), mul(sub(sub(sub(sub(add(add(mload(0x36d0), mload(0x3950)), mload(0x37d0)), mload(0x34d0)), mload(0x3550)), mload(0x3750)), mload(0x3850)), 0x6))
-            l3 := add(mul(mload(0x3438), 0x2), mul(sub(sub(sub(sub(add(add(mload(0x36b8), mload(0x3938)), mload(0x37b8)), mload(0x34b8)), mload(0x3538)), mload(0x3738)), mload(0x3838)), 0x6))
+            l0 := add(
+                mul(mload(0x3480), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3700), mload(0x3980)), mload(0x3800)), mload(0x3500)),
+                                mload(0x3580)
+                            ),
+                            mload(0x3780)
+                        ),
+                        mload(0x3880)
+                    ),
+                    0x6
+                )
+            )
+            l1 := add(
+                mul(mload(0x3468), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x36e8), mload(0x3968)), mload(0x37e8)), mload(0x34e8)),
+                                mload(0x3568)
+                            ),
+                            mload(0x3768)
+                        ),
+                        mload(0x3868)
+                    ),
+                    0x6
+                )
+            )
+            l2 := add(
+                mul(mload(0x3450), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x36d0), mload(0x3950)), mload(0x37d0)), mload(0x34d0)),
+                                mload(0x3550)
+                            ),
+                            mload(0x3750)
+                        ),
+                        mload(0x3850)
+                    ),
+                    0x6
+                )
+            )
+            l3 := add(
+                mul(mload(0x3438), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x36b8), mload(0x3938)), mload(0x37b8)), mload(0x34b8)),
+                                mload(0x3538)
+                            ),
+                            mload(0x3738)
+                        ),
+                        mload(0x3838)
+                    ),
+                    0x6
+                )
+            )
         }
         _red(0x2540, l0, l1, l2, l3);
         assembly ("memory-safe") {
-            l0 := add(mul(sub(sub(mload(0x3a80), mload(0x3480)), mload(0x3780)), 0x2), mul(sub(sub(sub(sub(add(add(add(add(mload(0x3d00), mload(0x3500)), mload(0x3580)), mload(0x3800)), mload(0x3880)), mload(0x3b00)), mload(0x3b80)), mload(0x3700)), mload(0x3a00)), 0x6))
-            l1 := add(mul(sub(sub(mload(0x3a68), mload(0x3468)), mload(0x3768)), 0x2), mul(sub(sub(sub(sub(add(add(add(add(mload(0x3ce8), mload(0x34e8)), mload(0x3568)), mload(0x37e8)), mload(0x3868)), mload(0x3ae8)), mload(0x3b68)), mload(0x36e8)), mload(0x39e8)), 0x6))
-            l2 := add(mul(sub(sub(mload(0x3a50), mload(0x3450)), mload(0x3750)), 0x2), mul(sub(sub(sub(sub(add(add(add(add(mload(0x3cd0), mload(0x34d0)), mload(0x3550)), mload(0x37d0)), mload(0x3850)), mload(0x3ad0)), mload(0x3b50)), mload(0x36d0)), mload(0x39d0)), 0x6))
-            l3 := add(mul(sub(sub(mload(0x3a38), mload(0x3438)), mload(0x3738)), 0x2), mul(sub(sub(sub(sub(add(add(add(add(mload(0x3cb8), mload(0x34b8)), mload(0x3538)), mload(0x37b8)), mload(0x3838)), mload(0x3ab8)), mload(0x3b38)), mload(0x36b8)), mload(0x39b8)), 0x6))
+            l0 := add(
+                mul(sub(sub(mload(0x3a80), mload(0x3480)), mload(0x3780)), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3d00), mload(0x3500)), mload(0x3580)), mload(0x3800)),
+                                        mload(0x3880)
+                                    ),
+                                    mload(0x3b00)
+                                ),
+                                mload(0x3b80)
+                            ),
+                            mload(0x3700)
+                        ),
+                        mload(0x3a00)
+                    ),
+                    0x6
+                )
+            )
+            l1 := add(
+                mul(sub(sub(mload(0x3a68), mload(0x3468)), mload(0x3768)), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3ce8), mload(0x34e8)), mload(0x3568)), mload(0x37e8)),
+                                        mload(0x3868)
+                                    ),
+                                    mload(0x3ae8)
+                                ),
+                                mload(0x3b68)
+                            ),
+                            mload(0x36e8)
+                        ),
+                        mload(0x39e8)
+                    ),
+                    0x6
+                )
+            )
+            l2 := add(
+                mul(sub(sub(mload(0x3a50), mload(0x3450)), mload(0x3750)), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3cd0), mload(0x34d0)), mload(0x3550)), mload(0x37d0)),
+                                        mload(0x3850)
+                                    ),
+                                    mload(0x3ad0)
+                                ),
+                                mload(0x3b50)
+                            ),
+                            mload(0x36d0)
+                        ),
+                        mload(0x39d0)
+                    ),
+                    0x6
+                )
+            )
+            l3 := add(
+                mul(sub(sub(mload(0x3a38), mload(0x3438)), mload(0x3738)), 0x2),
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3cb8), mload(0x34b8)), mload(0x3538)), mload(0x37b8)),
+                                        mload(0x3838)
+                                    ),
+                                    mload(0x3ab8)
+                                ),
+                                mload(0x3b38)
+                            ),
+                            mload(0x36b8)
+                        ),
+                        mload(0x39b8)
+                    ),
+                    0x6
+                )
+            )
         }
         _red(0x25c0, l0, l1, l2, l3);
         assembly ("memory-safe") {
-            l0 := add(mul(sub(sub(add(mload(0x3600), mload(0x3780)), mload(0x3480)), mload(0x3500)), 0x2), mul(sub(sub(add(mload(0x3580), mload(0x3a00)), mload(0x3800)), mload(0x3880)), 0x6))
-            l1 := add(mul(sub(sub(add(mload(0x35e8), mload(0x3768)), mload(0x3468)), mload(0x34e8)), 0x2), mul(sub(sub(add(mload(0x3568), mload(0x39e8)), mload(0x37e8)), mload(0x3868)), 0x6))
-            l2 := add(mul(sub(sub(add(mload(0x35d0), mload(0x3750)), mload(0x3450)), mload(0x34d0)), 0x2), mul(sub(sub(add(mload(0x3550), mload(0x39d0)), mload(0x37d0)), mload(0x3850)), 0x6))
-            l3 := add(mul(sub(sub(add(mload(0x35b8), mload(0x3738)), mload(0x3438)), mload(0x34b8)), 0x2), mul(sub(sub(add(mload(0x3538), mload(0x39b8)), mload(0x37b8)), mload(0x3838)), 0x6))
+            l0 := add(
+                mul(sub(sub(add(mload(0x3600), mload(0x3780)), mload(0x3480)), mload(0x3500)), 0x2),
+                mul(sub(sub(add(mload(0x3580), mload(0x3a00)), mload(0x3800)), mload(0x3880)), 0x6)
+            )
+            l1 := add(
+                mul(sub(sub(add(mload(0x35e8), mload(0x3768)), mload(0x3468)), mload(0x34e8)), 0x2),
+                mul(sub(sub(add(mload(0x3568), mload(0x39e8)), mload(0x37e8)), mload(0x3868)), 0x6)
+            )
+            l2 := add(
+                mul(sub(sub(add(mload(0x35d0), mload(0x3750)), mload(0x3450)), mload(0x34d0)), 0x2),
+                mul(sub(sub(add(mload(0x3550), mload(0x39d0)), mload(0x37d0)), mload(0x3850)), 0x6)
+            )
+            l3 := add(
+                mul(sub(sub(add(mload(0x35b8), mload(0x3738)), mload(0x3438)), mload(0x34b8)), 0x2),
+                mul(sub(sub(add(mload(0x3538), mload(0x39b8)), mload(0x37b8)), mload(0x3838)), 0x6)
+            )
         }
         _red(0x2640, l0, l1, l2, l3);
         assembly ("memory-safe") {
-            l0 := add(mul(sub(sub(sub(sub(add(add(add(add(mload(0x3c00), mload(0x3480)), mload(0x3500)), mload(0x3780)), mload(0x3800)), mload(0x3a80)), mload(0x3b00)), mload(0x3600)), mload(0x3900)), 0x2), mul(sub(sub(mload(0x3b80), mload(0x3580)), mload(0x3880)), 0x6))
-            l1 := add(mul(sub(sub(sub(sub(add(add(add(add(mload(0x3be8), mload(0x3468)), mload(0x34e8)), mload(0x3768)), mload(0x37e8)), mload(0x3a68)), mload(0x3ae8)), mload(0x35e8)), mload(0x38e8)), 0x2), mul(sub(sub(mload(0x3b68), mload(0x3568)), mload(0x3868)), 0x6))
-            l2 := add(mul(sub(sub(sub(sub(add(add(add(add(mload(0x3bd0), mload(0x3450)), mload(0x34d0)), mload(0x3750)), mload(0x37d0)), mload(0x3a50)), mload(0x3ad0)), mload(0x35d0)), mload(0x38d0)), 0x2), mul(sub(sub(mload(0x3b50), mload(0x3550)), mload(0x3850)), 0x6))
-            l3 := add(mul(sub(sub(sub(sub(add(add(add(add(mload(0x3bb8), mload(0x3438)), mload(0x34b8)), mload(0x3738)), mload(0x37b8)), mload(0x3a38)), mload(0x3ab8)), mload(0x35b8)), mload(0x38b8)), 0x2), mul(sub(sub(mload(0x3b38), mload(0x3538)), mload(0x3838)), 0x6))
+            l0 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3c00), mload(0x3480)), mload(0x3500)), mload(0x3780)),
+                                        mload(0x3800)
+                                    ),
+                                    mload(0x3a80)
+                                ),
+                                mload(0x3b00)
+                            ),
+                            mload(0x3600)
+                        ),
+                        mload(0x3900)
+                    ),
+                    0x2
+                ),
+                mul(sub(sub(mload(0x3b80), mload(0x3580)), mload(0x3880)), 0x6)
+            )
+            l1 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3be8), mload(0x3468)), mload(0x34e8)), mload(0x3768)),
+                                        mload(0x37e8)
+                                    ),
+                                    mload(0x3a68)
+                                ),
+                                mload(0x3ae8)
+                            ),
+                            mload(0x35e8)
+                        ),
+                        mload(0x38e8)
+                    ),
+                    0x2
+                ),
+                mul(sub(sub(mload(0x3b68), mload(0x3568)), mload(0x3868)), 0x6)
+            )
+            l2 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3bd0), mload(0x3450)), mload(0x34d0)), mload(0x3750)),
+                                        mload(0x37d0)
+                                    ),
+                                    mload(0x3a50)
+                                ),
+                                mload(0x3ad0)
+                            ),
+                            mload(0x35d0)
+                        ),
+                        mload(0x38d0)
+                    ),
+                    0x2
+                ),
+                mul(sub(sub(mload(0x3b50), mload(0x3550)), mload(0x3850)), 0x6)
+            )
+            l3 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    add(
+                                        add(add(add(mload(0x3bb8), mload(0x3438)), mload(0x34b8)), mload(0x3738)),
+                                        mload(0x37b8)
+                                    ),
+                                    mload(0x3a38)
+                                ),
+                                mload(0x3ab8)
+                            ),
+                            mload(0x35b8)
+                        ),
+                        mload(0x38b8)
+                    ),
+                    0x2
+                ),
+                mul(sub(sub(mload(0x3b38), mload(0x3538)), mload(0x3838)), 0x6)
+            )
         }
         _red(0x26c0, l0, l1, l2, l3);
         assembly ("memory-safe") {
-            l0 := add(mul(sub(sub(sub(sub(add(add(mload(0x3680), mload(0x3500)), mload(0x3900)), mload(0x3480)), mload(0x3580)), mload(0x3780)), mload(0x3800)), 0x2), mul(mload(0x3880), 0x6))
-            l1 := add(mul(sub(sub(sub(sub(add(add(mload(0x3668), mload(0x34e8)), mload(0x38e8)), mload(0x3468)), mload(0x3568)), mload(0x3768)), mload(0x37e8)), 0x2), mul(mload(0x3868), 0x6))
-            l2 := add(mul(sub(sub(sub(sub(add(add(mload(0x3650), mload(0x34d0)), mload(0x38d0)), mload(0x3450)), mload(0x3550)), mload(0x3750)), mload(0x37d0)), 0x2), mul(mload(0x3850), 0x6))
-            l3 := add(mul(sub(sub(sub(sub(add(add(mload(0x3638), mload(0x34b8)), mload(0x38b8)), mload(0x3438)), mload(0x3538)), mload(0x3738)), mload(0x37b8)), 0x2), mul(mload(0x3838), 0x6))
+            l0 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3680), mload(0x3500)), mload(0x3900)), mload(0x3480)),
+                                mload(0x3580)
+                            ),
+                            mload(0x3780)
+                        ),
+                        mload(0x3800)
+                    ),
+                    0x2
+                ),
+                mul(mload(0x3880), 0x6)
+            )
+            l1 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3668), mload(0x34e8)), mload(0x38e8)), mload(0x3468)),
+                                mload(0x3568)
+                            ),
+                            mload(0x3768)
+                        ),
+                        mload(0x37e8)
+                    ),
+                    0x2
+                ),
+                mul(mload(0x3868), 0x6)
+            )
+            l2 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3650), mload(0x34d0)), mload(0x38d0)), mload(0x3450)),
+                                mload(0x3550)
+                            ),
+                            mload(0x3750)
+                        ),
+                        mload(0x37d0)
+                    ),
+                    0x2
+                ),
+                mul(mload(0x3850), 0x6)
+            )
+            l3 := add(
+                mul(
+                    sub(
+                        sub(
+                            sub(
+                                sub(add(add(mload(0x3638), mload(0x34b8)), mload(0x38b8)), mload(0x3438)),
+                                mload(0x3538)
+                            ),
+                            mload(0x3738)
+                        ),
+                        mload(0x37b8)
+                    ),
+                    0x2
+                ),
+                mul(mload(0x3838), 0x6)
+            )
         }
         _red(0x2740, l0, l1, l2, l3);
         assembly ("memory-safe") {
-            l0 := mul(sub(sub(sub(sub(sub(sub(add(add(add(add(add(mload(0x3c80), mload(0x3b00)), mload(0x3480)), mload(0x3580)), mload(0x3780)), mload(0x3880)), mload(0x3a80)), mload(0x3b80)), mload(0x3680)), mload(0x3500)), mload(0x3980)), mload(0x3800)), 0x2)
-            l1 := mul(sub(sub(sub(sub(sub(sub(add(add(add(add(add(mload(0x3c68), mload(0x3ae8)), mload(0x3468)), mload(0x3568)), mload(0x3768)), mload(0x3868)), mload(0x3a68)), mload(0x3b68)), mload(0x3668)), mload(0x34e8)), mload(0x3968)), mload(0x37e8)), 0x2)
-            l2 := mul(sub(sub(sub(sub(sub(sub(add(add(add(add(add(mload(0x3c50), mload(0x3ad0)), mload(0x3450)), mload(0x3550)), mload(0x3750)), mload(0x3850)), mload(0x3a50)), mload(0x3b50)), mload(0x3650)), mload(0x34d0)), mload(0x3950)), mload(0x37d0)), 0x2)
-            l3 := mul(sub(sub(sub(sub(sub(sub(add(add(add(add(add(mload(0x3c38), mload(0x3ab8)), mload(0x3438)), mload(0x3538)), mload(0x3738)), mload(0x3838)), mload(0x3a38)), mload(0x3b38)), mload(0x3638)), mload(0x34b8)), mload(0x3938)), mload(0x37b8)), 0x2)
+            l0 := mul(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    sub(
+                                        add(
+                                            add(
+                                                add(
+                                                    add(add(mload(0x3c80), mload(0x3b00)), mload(0x3480)),
+                                                    mload(0x3580)
+                                                ),
+                                                mload(0x3780)
+                                            ),
+                                            mload(0x3880)
+                                        ),
+                                        mload(0x3a80)
+                                    ),
+                                    mload(0x3b80)
+                                ),
+                                mload(0x3680)
+                            ),
+                            mload(0x3500)
+                        ),
+                        mload(0x3980)
+                    ),
+                    mload(0x3800)
+                ),
+                0x2
+            )
+            l1 := mul(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    sub(
+                                        add(
+                                            add(
+                                                add(
+                                                    add(add(mload(0x3c68), mload(0x3ae8)), mload(0x3468)),
+                                                    mload(0x3568)
+                                                ),
+                                                mload(0x3768)
+                                            ),
+                                            mload(0x3868)
+                                        ),
+                                        mload(0x3a68)
+                                    ),
+                                    mload(0x3b68)
+                                ),
+                                mload(0x3668)
+                            ),
+                            mload(0x34e8)
+                        ),
+                        mload(0x3968)
+                    ),
+                    mload(0x37e8)
+                ),
+                0x2
+            )
+            l2 := mul(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    sub(
+                                        add(
+                                            add(
+                                                add(
+                                                    add(add(mload(0x3c50), mload(0x3ad0)), mload(0x3450)),
+                                                    mload(0x3550)
+                                                ),
+                                                mload(0x3750)
+                                            ),
+                                            mload(0x3850)
+                                        ),
+                                        mload(0x3a50)
+                                    ),
+                                    mload(0x3b50)
+                                ),
+                                mload(0x3650)
+                            ),
+                            mload(0x34d0)
+                        ),
+                        mload(0x3950)
+                    ),
+                    mload(0x37d0)
+                ),
+                0x2
+            )
+            l3 := mul(
+                sub(
+                    sub(
+                        sub(
+                            sub(
+                                sub(
+                                    sub(
+                                        add(
+                                            add(
+                                                add(
+                                                    add(add(mload(0x3c38), mload(0x3ab8)), mload(0x3438)),
+                                                    mload(0x3538)
+                                                ),
+                                                mload(0x3738)
+                                            ),
+                                            mload(0x3838)
+                                        ),
+                                        mload(0x3a38)
+                                    ),
+                                    mload(0x3b38)
+                                ),
+                                mload(0x3638)
+                            ),
+                            mload(0x34b8)
+                        ),
+                        mload(0x3938)
+                    ),
+                    mload(0x37b8)
+                ),
+                0x2
+            )
         }
         _red(0x27c0, l0, l1, l2, l3);
     }
@@ -1180,7 +1693,11 @@ library HubKernel767 {
             c := add(h, lt(t2, l))
             t3 := c
             b := mul(t0, 0x2fe3e4b39fa320f05733fe25aacc0864a787f54eb3565f3eafce5242520ba529)
-            mm := mulmod(0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7, b, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+            mm := mulmod(
+                0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7,
+                b,
+                0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+            )
             l := sub(0, t0)
             c := add(sub(sub(mm, l), lt(mm, l)), iszero(iszero(t0)))
             l := 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9
@@ -1225,7 +1742,11 @@ library HubKernel767 {
             c := add(h, lt(t2, l))
             t3 := c
             b := mul(t0, 0x2fe3e4b39fa320f05733fe25aacc0864a787f54eb3565f3eafce5242520ba529)
-            mm := mulmod(0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7, b, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+            mm := mulmod(
+                0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7,
+                b,
+                0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+            )
             l := sub(0, t0)
             c := add(sub(sub(mm, l), lt(mm, l)), iszero(iszero(t0)))
             l := 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9
@@ -1270,7 +1791,11 @@ library HubKernel767 {
             c := add(h, lt(t2, l))
             t3 := c
             b := mul(t0, 0x2fe3e4b39fa320f05733fe25aacc0864a787f54eb3565f3eafce5242520ba529)
-            mm := mulmod(0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7, b, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+            mm := mulmod(
+                0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7,
+                b,
+                0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+            )
             l := sub(0, t0)
             c := add(sub(sub(mm, l), lt(mm, l)), iszero(iszero(t0)))
             l := 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9
@@ -1291,19 +1816,43 @@ library HubKernel767 {
             c := add(h, lt(t1, l))
             t2 := add(t3, c)
             if iszero(lt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19)) {
-                if or(gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), or(gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))))) {
+                if or(
+                    gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                    or(
+                        gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(
+                            eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                            iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))
+                        )
+                    )
+                ) {
                     l := lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
                     t0 := sub(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
-                    h := or(lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l))
+                    h := or(
+                        lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
+                    )
                     t1 := sub(sub(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
                     t2 := sub(sub(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), h)
                 }
             }
             if iszero(lt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19)) {
-                if or(gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), or(gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))))) {
+                if or(
+                    gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                    or(
+                        gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(
+                            eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                            iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))
+                        )
+                    )
+                ) {
                     l := lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
                     t0 := sub(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
-                    h := or(lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l))
+                    h := or(
+                        lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
+                    )
                     t1 := sub(sub(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
                     t2 := sub(sub(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), h)
                 }
@@ -1363,7 +1912,11 @@ library HubKernel767 {
             c := add(h, lt(t2, l))
             t3 := add(t3, c)
             b := mul(t0, 0x2fe3e4b39fa320f05733fe25aacc0864a787f54eb3565f3eafce5242520ba529)
-            mm := mulmod(0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7, b, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+            mm := mulmod(
+                0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7,
+                b,
+                0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+            )
             l := sub(0, t0)
             c := add(sub(sub(mm, l), lt(mm, l)), iszero(iszero(t0)))
             l := 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9
@@ -1432,7 +1985,11 @@ library HubKernel767 {
             c := add(h, lt(t2, l))
             t3 := add(t3, c)
             b := mul(t0, 0x2fe3e4b39fa320f05733fe25aacc0864a787f54eb3565f3eafce5242520ba529)
-            mm := mulmod(0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7, b, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+            mm := mulmod(
+                0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7,
+                b,
+                0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+            )
             l := sub(0, t0)
             c := add(sub(sub(mm, l), lt(mm, l)), iszero(iszero(t0)))
             l := 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9
@@ -1501,7 +2058,11 @@ library HubKernel767 {
             c := add(h, lt(t2, l))
             t3 := add(t3, c)
             b := mul(t0, 0x2fe3e4b39fa320f05733fe25aacc0864a787f54eb3565f3eafce5242520ba529)
-            mm := mulmod(0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7, b, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+            mm := mulmod(
+                0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7,
+                b,
+                0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+            )
             l := sub(0, t0)
             c := add(sub(sub(mm, l), lt(mm, l)), iszero(iszero(t0)))
             l := 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9
@@ -1522,19 +2083,43 @@ library HubKernel767 {
             c := add(h, lt(t1, l))
             t2 := add(t3, c)
             if iszero(lt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19)) {
-                if or(gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), or(gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))))) {
+                if or(
+                    gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                    or(
+                        gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(
+                            eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                            iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))
+                        )
+                    )
+                ) {
                     l := lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
                     t0 := sub(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
-                    h := or(lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l))
+                    h := or(
+                        lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
+                    )
                     t1 := sub(sub(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
                     t2 := sub(sub(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), h)
                 }
             }
             if iszero(lt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19)) {
-                if or(gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), or(gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))))) {
+                if or(
+                    gt(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19),
+                    or(
+                        gt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(
+                            eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                            iszero(lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7))
+                        )
+                    )
+                ) {
                     l := lt(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
                     t0 := sub(t0, 0x7cbc118805598e5c31732000974254c83a38b08e7179beb96896aaaec71538e7)
-                    h := or(lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l))
+                    h := or(
+                        lt(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9),
+                        and(eq(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
+                    )
                     t1 := sub(sub(t1, 0x665e4360b872007d3dd5a1b865cbe8dadc2ce0c034926d18fe0ef8c1c63df7d9), l)
                     t2 := sub(sub(t2, 0x51e2bcf25fa8992238259ea59a063294c36dc4098befce4230f8d18f41e3fc19), h)
                 }

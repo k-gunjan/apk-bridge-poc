@@ -18,9 +18,7 @@
 
 use std::{fs, path::PathBuf};
 
-use apk_proofs::{
-	Apk381, ApkConfig, Bitmask, Bls12_381Config, DomainSet, FftDomain,
-};
+use apk_proofs::{Apk381, ApkConfig, Bitmask, Bls12_381Config, DomainSet, FftDomain};
 use apk_relayer::{
 	apk::{DEFAULT_SEED, bw6_767::setup::generate_insecure_setup},
 	bls, node,
@@ -427,10 +425,10 @@ fn main() {
 	// ---- apk.json: the same inputs for contracts/script/apk.sh, both as a tx data file and as a setup file (a
 	// config's "setup"); its verifier key is the relayer's, checked against the setup file when there is one. ----
 	let h = |b: &[u8]| format!("0x{}", hex(b));
-	let verifier_key =
-		serde_json::json!({ "g1": h(&pt(&vk.g1)), "g2": h(&pt(&vk.g2)), "tau_g2": h(&pt(&vk.tau_in_g2)) });
+	let verifier_key = serde_json::json!({ "g1": h(&pt(&vk.g1)), "g2": h(&pt(&vk.g2)), "tau_g2": h(&pt(&vk.tau_in_g2)) });
 	if let Ok(file) = fs::read_to_string("apk381_setup.json") {
-		let setup: serde_json::Value = serde_json::from_str(&file).expect("apk381_setup.json: JSON");
+		let setup: serde_json::Value =
+			serde_json::from_str(&file).expect("apk381_setup.json: JSON");
 		assert_eq!(
 			setup["verifier_key"], verifier_key,
 			"apk381_setup.json was made from another seed than DEFAULT_SEED: regenerate one of them"

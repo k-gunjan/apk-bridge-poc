@@ -7,12 +7,12 @@ BEEFY's threshold of the current validator set. The checks are the ones listed i
 
 There are two verifier stacks with the same interface (`IApkVerifier`), one per kind of chain:
 
-| | Passeo Asset Hub | EVM chains with EIP-2537 (anvil, Ethereum) |
+| | Passeo Asset Hub | EVM chains with EIP-2537 (anvil, Ethereum, Sepolia) |
 |---|---|---|
 | verifier | `PassetHubApkVerifier` | `ApkVerifier` |
 | BLS12-381 signature | `PassetHubBlsAggSigVerifier`: field, curve, hash to G1 and pairing in Solidity (`src/hub/bls12381`) | `BlsAggSigVerifier`: the EIP-2537 precompiles |
 | BW6-767 arithmetic | Montgomery multiplication on the EVM stack (`src/hub/bw6767`, `Hub*`) | products by `modexp` squarings (`src/core/bw6767`, `Kernel767`) |
-| split across txs | `checkAggSig` / `checkAggKey` record a passed check; `submit` then looks it up | no |
+| split across txs | `checkAggSig` / `checkAggKey` record a passed check; `submit` then looks it up | the same, and `checkAggKeyStep` runs the APK check in 6 transactions |
 
 Both share `ApkVerifierBase` (the APK proof check, `src/core/apk`), `G2Lines`/`HubG2Lines` (the Miller loop lines of the
 verifier key's two G2 points, built on-chain once and stored as contract code) and `BitmaskTables` (per domain size,
@@ -71,7 +71,9 @@ two halves of `submit` in their own transactions, for chains where one transacti
 transaction) `apk` does not fit either: `apk-steps` runs it in 6 transactions, each under the cap.
 
 `test/fixtures/demo/` holds one BeefyClient's run over growing validator sets: 5, 5, 500, 500, 1000, 1000
-validators at set ids 1..6 and blocks 101..106. `test/fixtures/apk-3242.json` is the largest set whose `submit` fits one
+validators at set ids 1..6 and blocks 101..106. Point `txData` at each in turn and send `keyset`, then `submit`, on a
+BeefyClient that has not gone past them: a new one is a copy of the config with `"deploy": true` on `BeefyClient` only.
+`test/fixtures/apk-3242.json` is the largest set whose `submit` fits one
 Passeo Asset Hub transaction (set 7, block 107).
 
 The signer comes from `.env` (see `.env.example`): `PRIVATE_KEY`, `MNEMONIC`, a Foundry keystore
@@ -86,8 +88,6 @@ anvil --hardfork prague --code-size-limit 100000 --gas-limit 100000000000 --base
 ```
 
 With Docker, `docker compose -f docker/compose.yml run --rm contracts <apk.sh arguments>` (see `docker/compose.yml`).
-More commands (sizes, gas profiles, measurements on the Hub) are in [EXPERIMENTS.md](EXPERIMENTS.md); the
-optimization history of the EVM stack in [GAS_LOG.md](GAS_LOG.md).
 
 ## Verify on an explorer: `script/verify.sh`
 

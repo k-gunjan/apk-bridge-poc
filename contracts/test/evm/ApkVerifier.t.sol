@@ -127,11 +127,7 @@ contract ApkVerifierTest is Test {
     }
 
     function test_verifyAggKey() public view {
-        assertTrue(
-            verifier.verifyAggKey(
-                hash, ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof()
-            )
-        );
+        assertTrue(verifier.verifyAggKey(hash, ApkFixtures.apk(), ApkFixtures.bitmask(), ApkFixtures.proof()));
     }
 
     function test_verifyAggKeyRejectsOtherBitmask() public view {

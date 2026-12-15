@@ -20,7 +20,7 @@ library Fr381 {
 
     function r() internal pure returns (Fr memory) {
         return Fr(R_HI, R_LO);
-    } 
+    }
 
     function zero() internal pure returns (Fr memory) {
         return Fr(0, 0);
@@ -215,5 +215,4 @@ library Fr381 {
         z = Fr(hi, lo);
         require(isReduced(z), "Fr381: not reduced");
     }
-    
 }

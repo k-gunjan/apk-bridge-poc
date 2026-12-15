@@ -93,7 +93,13 @@ from. Each submission's outcome is only logged.
 
 `network/start-network.sh` always starts a new chain from genesis. **Delete `relayer.db` before
 relaying from a restarted network**; otherwise the relayer skips every block up to the old last
-block and every set id below the old one ("older than what was relayed; skipped").
+block and every set id below the old one ("older than what was relayed; skipped"). A `BeefyClient` also keeps the
+latest block and set id on chain and refuses older ones, so relaying a restarted network to a contract needs a new
+`BeefyClient` as well, which also gets a new, empty `run/<APK_CONTRACT_ADDRESS>/`.
+
+With `--contract-address` the relayer sends one `keyset` transaction per validator set and one `submit` per
+commitment. A Passeo Asset Hub `submit` holds up to 3,242 validators; on Ethereum and Sepolia it is above the 2²⁴ gas
+cap, so the split transactions there are sent with `contracts/script/apk.sh`.
 
 Logs go to stdout and stderr; to keep them, redirect both (colour codes are off when stdout is not
 a terminal):

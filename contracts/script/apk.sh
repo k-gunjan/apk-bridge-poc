@@ -30,13 +30,13 @@ die() { echo "$*" >&2; exit 1; }
 
 CHAIN=$(jq -r '.chain // empty' "$CONFIG")
 case $CHAIN in
-evm) V=ApkVerifier SIG=BlsAggSigVerifier LINES=G2Lines OTHER=PassetHubApkVerifier ;;
-passethub) V=PassetHubApkVerifier SIG=PassetHubBlsAggSigVerifier LINES=HubG2Lines OTHER=ApkVerifier ;;
+evm) V=ApkVerifier SIG=BlsAggSigVerifier G2L=G2Lines OTHER=PassetHubApkVerifier ;;
+passethub) V=PassetHubApkVerifier SIG=PassetHubBlsAggSigVerifier G2L=HubG2Lines OTHER=ApkVerifier ;;
 *) die "$CONFIG: chain must be evm or passethub, not '$CHAIN'" ;;
 esac
 VP=.BeefyClient.$V
-jq -e "$VP.$SIG and $VP.$LINES and $VP.BitmaskTables and (.BeefyClient.$OTHER | not)" "$CONFIG" >/dev/null ||
-	die "$CONFIG: chain $CHAIN needs BeefyClient.$V with $SIG, $LINES and BitmaskTables (and no $OTHER)"
+jq -e "$VP.$SIG and $VP.$G2L and $VP.BitmaskTables and (.BeefyClient.$OTHER | not)" "$CONFIG" >/dev/null ||
+	die "$CONFIG: chain $CHAIN needs BeefyClient.$V with $SIG, $G2L and BitmaskTables (and no $OTHER)"
 if [ "$CMD" != reset ] && [ "$CHAIN" = evm ]; then
 	# G1ADD of two points at infinity: 128 zero bytes where EIP-2537 exists, nothing (or an error) where it does not.
 	r=$(cast call 0x000000000000000000000000000000000000000b "0x$(printf '%0512d' 0)" --rpc-url "$RPC" 2>/dev/null || true)
@@ -134,13 +134,13 @@ deploy() {
 	assert_addr() { [ "$(tr A-F a-f <<<"$2")" = "$(tr A-F a-f <<<"$3")" ] || die "$1 is $2 on chain, $3 in $CONFIG"; }
 	assert_addr BeefyClient.apkVerifier "$(call "$(addr .BeefyClient)" 'apkVerifier()(address)')" "$(addr $v)"
 	assert_addr verifier.sigVerifier "$(call "$(addr $v)" 'sigVerifier()(address)')" "$(addr $v.$SIG)"
-	assert_addr verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.$LINES)"
+	assert_addr verifier.g2Lines "$(call "$(addr $v)" 'g2Lines()(address)')" "$(addr $v.$G2L)"
 	assert_addr verifier.bitmaskTables "$(call "$(addr $v)" 'bitmaskTables()(address)')" "$(addr $v.BitmaskTables)"
 	local setup g2 tau
 	setup=$(jq -r .setup "$CONFIG")
-	g2=$(call "$(addr $v.$LINES)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.g2 "$setup")")")
-	tau=$(call "$(addr $v.$LINES)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.tau_g2 "$setup")")")
-	jq --arg g2 "$g2" --arg tau "$tau" "$v.$LINES.tables = {g2: (\$g2 | ltrimstr(\"[\") | rtrimstr(\"]\") | split(\", \")),
+	g2=$(call "$(addr $v.$G2L)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.g2 "$setup")")")
+	tau=$(call "$(addr $v.$G2L)" 'linesOf(bytes32)(address[3])' "$(cast keccak "$(jq -r .verifier_key.tau_g2 "$setup")")")
+	jq --arg g2 "$g2" --arg tau "$tau" "$v.$G2L.tables = {g2: (\$g2 | ltrimstr(\"[\") | rtrimstr(\"]\") | split(\", \")),
 		tau_g2: (\$tau | ltrimstr(\"[\") | rtrimstr(\"]\") | split(\", \"))}" "$CONFIG" >"$CONFIG.tmp"
 	mv "$CONFIG.tmp" "$CONFIG"
 	echo "links and line tables checked; for the relayer: APK_CONTRACT_ADDRESS=$(addr .BeefyClient)"

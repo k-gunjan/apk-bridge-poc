@@ -5,7 +5,6 @@ import "forge-std/Test.sol";
 import "../../../src/core/bytes/Codec.sol";
 
 contract BytesHarness {
-
     function be48(bytes memory b) external pure returns (uint256, uint256) {
         return Codec.be48(b);
     }

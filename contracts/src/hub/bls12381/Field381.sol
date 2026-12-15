@@ -103,8 +103,17 @@ library Fp {
             t1 := add(t1, l)
             c := add(c, lt(t1, l))
             t2 := add(h, c)
-            if or(gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                t2 := sub(sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+            if or(
+                gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                and(
+                    eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                )
+            ) {
+                t2 := sub(
+                    sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                )
                 t1 := sub(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
             }
             mstore(z, t2)
@@ -183,8 +192,17 @@ library Fp {
                 let r1, r0
                 r0 := add(x0, y0)
                 r1 := add(add(x1, y1), lt(r0, y0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 mstore(add(z, o), r1)
@@ -373,7 +391,10 @@ library Fp2 {
             t2 := add(add(t2, m), add(lt(t1, l), mul(mload(add(x, 0x40)), mload(add(y, 0x40)))))
             c := lt(0x9afe47b4f9c6dd0c58b0ce0d8844f3f5f3b5ac75d8e0baac9aa8000071c638e4, t0)
             t0 := sub(0x9afe47b4f9c6dd0c58b0ce0d8844f3f5f3b5ac75d8e0baac9aa8000071c638e4, t0)
-            mm := or(lt(0x4298b3f45b7729bbd4c524cc25e3bc0475a18672186171eca4ba16a1c2468125, t1), and(eq(0x4298b3f45b7729bbd4c524cc25e3bc0475a18672186171eca4ba16a1c2468125, t1), c))
+            mm := or(
+                lt(0x4298b3f45b7729bbd4c524cc25e3bc0475a18672186171eca4ba16a1c2468125, t1),
+                and(eq(0x4298b3f45b7729bbd4c524cc25e3bc0475a18672186171eca4ba16a1c2468125, t1), c)
+            )
             t1 := sub(sub(0x4298b3f45b7729bbd4c524cc25e3bc0475a18672186171eca4ba16a1c2468125, t1), c)
             t2 := sub(sub(0xa90de92e30d7f1d2f49e3aa88bc97a78b72439439c11ad19b967924d27a2f41, t2), mm)
             l := mload(add(x, 0x20))
@@ -438,8 +459,17 @@ library Fp2 {
             t1 := add(t1, l)
             c := add(c, lt(t1, l))
             t2 := add(h, c)
-            if or(gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                t2 := sub(sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+            if or(
+                gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                and(
+                    eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                )
+            ) {
+                t2 := sub(
+                    sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                )
                 t1 := sub(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
             }
             mstore(0x00, t2)
@@ -525,8 +555,17 @@ library Fp2 {
             t1 := add(t1, l)
             c := add(c, lt(t1, l))
             t2 := add(h, c)
-            if or(gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                t2 := sub(sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+            if or(
+                gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                and(
+                    eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                )
+            ) {
+                t2 := sub(
+                    sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                )
                 t1 := sub(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
             }
             mstore(add(z, 0x40), t2)
@@ -615,8 +654,17 @@ library Fp2 {
             t1 := add(t1, l)
             c := add(c, lt(t1, l))
             t2 := add(h, c)
-            if or(gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                t2 := sub(sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+            if or(
+                gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                and(
+                    eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                )
+            ) {
+                t2 := sub(
+                    sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                )
                 t1 := sub(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
             }
             mstore(0x00, t2)
@@ -678,8 +726,17 @@ library Fp2 {
             t1 := add(t1, l)
             c := add(c, lt(t1, l))
             t2 := add(h, c)
-            if or(gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                t2 := sub(sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+            if or(
+                gt(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                and(
+                    eq(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    iszero(lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                )
+            ) {
+                t2 := sub(
+                    sub(t2, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    lt(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                )
                 t1 := sub(t1, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
             }
             mstore(add(z, 0x40), t2)
@@ -701,8 +758,17 @@ library Fp2 {
                 let r1, r0
                 r0 := add(x0, y0)
                 r1 := add(add(x1, y1), lt(r0, y0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 mstore(z, r1)
@@ -716,8 +782,17 @@ library Fp2 {
                 let r1, r0
                 r0 := add(x0, y0)
                 r1 := add(add(x1, y1), lt(r0, y0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 mstore(add(z, 0x40), r1)
@@ -798,8 +873,17 @@ library Fp2 {
                 let r1, r0
                 r0 := add(x0, x0)
                 r1 := add(add(x1, x1), lt(r0, x0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 mstore(z, r1)
@@ -811,8 +895,17 @@ library Fp2 {
                 let r1, r0
                 r0 := add(x0, x0)
                 r1 := add(add(x1, x1), lt(r0, x0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 mstore(add(z, 0x40), r1)
@@ -832,14 +925,32 @@ library Fp2 {
                 let r1, r0
                 r0 := add(x0, x0)
                 r1 := add(add(x1, x1), lt(r0, x0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 r0 := add(r0, x0)
                 r1 := add(add(r1, x1), lt(r0, x0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 mstore(z, r1)
@@ -851,14 +962,32 @@ library Fp2 {
                 let r1, r0
                 r0 := add(x0, x0)
                 r1 := add(add(x1, x1), lt(r0, x0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 r0 := add(r0, x0)
                 r1 := add(add(r1, x1), lt(r0, x0))
-                if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                    r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                if or(
+                    gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    and(
+                        eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                    )
+                ) {
+                    r1 := sub(
+                        sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                        lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                    )
                     r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
                 }
                 mstore(add(z, 0x40), r1)
@@ -893,8 +1022,17 @@ library Fp2 {
             mstore(add(z, 0x20), r0)
             r0 := add(a0, b0)
             r1 := add(add(a1, b1), lt(r0, b0))
-            if or(gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), and(eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)))) {
-                r1 := sub(sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7), lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+            if or(
+                gt(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                and(
+                    eq(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    iszero(lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab))
+                )
+            ) {
+                r1 := sub(
+                    sub(r1, 0x1a0111ea397fe69a4b1ba7b6434bacd7),
+                    lt(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
+                )
                 r0 := sub(r0, 0x64774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab)
             }
             mstore(add(z, 0x40), r1)

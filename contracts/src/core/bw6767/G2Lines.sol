@@ -167,10 +167,11 @@ contract G2Lines {
 
     function _affineR() private view returns (Pt memory) {
         Fq memory zi = Fq767.inverse(Kernel767.load(Kernel767.RZ));
-        return Pt(
-            Fq767.mul(Kernel767.load(Kernel767.RX), zi),
-            Fq767.mul(Kernel767.load(Kernel767.RX + Kernel767.STRIDE), zi)
-        );
+        return
+            Pt(
+                Fq767.mul(Kernel767.load(Kernel767.RX), zi),
+                Fq767.mul(Kernel767.load(Kernel767.RX + Kernel767.STRIDE), zi)
+            );
     }
 
     function _copyPt(uint256 to, Pt memory p) private pure {

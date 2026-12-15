@@ -306,8 +306,20 @@ library Fp12 {
         uint256 c62 = t + 0x80;
         uint256 c121 = t + 0x100;
         if (k == 1) {
-            _set2(c61, 0, 0, 0x10d8e3da96a4300f118705c55de58b20, 0x34fe84b98dd31bc4daf265980007459eef1466aa6fbfdb163c6678062629f0f7);
-            _set2(c62, 0x13a441151ef286d40c3ed2cd4c33a1dc, 0x4aee706f6169f3945d2a961f03384de534469eea18aada64d2e3b18ecc555d94, 0, 0);
+            _set2(
+                c61,
+                0,
+                0,
+                0x10d8e3da96a4300f118705c55de58b20,
+                0x34fe84b98dd31bc4daf265980007459eef1466aa6fbfdb163c6678062629f0f7
+            );
+            _set2(
+                c62,
+                0x13a441151ef286d40c3ed2cd4c33a1dc,
+                0x4aee706f6169f3945d2a961f03384de534469eea18aada64d2e3b18ecc555d94,
+                0,
+                0
+            );
             _set2(
                 c121,
                 0x67cd26047dfb9bb5ec0bd10fe48e816,
@@ -320,9 +332,27 @@ library Fp12 {
             }
         } else {
             require(k == 2, "Fp12: frob");
-            _set2(c61, 0x65cd0d51a8d5fc63edcd4e8f7180afb, 0x1988db15921b1f2b0a063c81f378a83eea65611498a9259ae71b4e7133aa4d17, 0, 0);
-            _set2(c62, 0x10d8e3da96a4300f118705c55de58b20, 0x34fe84b98dd31bc4daf265980007459eef1466aa6fbfdb163c6678062629f0f7, 0, 0);
-            _set2(c121, 0x9282e0fa2dbb68b3994a1f0e56621b7, 0x2f78c6cb65b1f6fa8c3e6d08f6a9b0852f979954419424e97d9887f9d9d5b9b4, 0, 0);
+            _set2(
+                c61,
+                0x65cd0d51a8d5fc63edcd4e8f7180afb,
+                0x1988db15921b1f2b0a063c81f378a83eea65611498a9259ae71b4e7133aa4d17,
+                0,
+                0
+            );
+            _set2(
+                c62,
+                0x10d8e3da96a4300f118705c55de58b20,
+                0x34fe84b98dd31bc4daf265980007459eef1466aa6fbfdb163c6678062629f0f7,
+                0,
+                0
+            );
+            _set2(
+                c121,
+                0x9282e0fa2dbb68b3994a1f0e56621b7,
+                0x2f78c6cb65b1f6fa8c3e6d08f6a9b0852f979954419424e97d9887f9d9d5b9b4,
+                0,
+                0
+            );
             copy(z, x);
         }
         // Fp6 parts: (c0, c1 C1, c2 C2); then the w part times C12.

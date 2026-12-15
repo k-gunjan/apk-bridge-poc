@@ -44,7 +44,7 @@ library Pairing381 {
         _initR(r0, q0);
         _initR(r1, q1);
         uint256 m = Fp.mark();
-        for (uint256 i = 62; ; i--) {
+        for (uint256 i = 62;; i--) {
             Fp12.sqr(f, f);
             if (on0) {
                 _dblStep(r0, l);
@@ -81,8 +81,16 @@ library Pairing381 {
         uint256 t = Fp.alloc(40);
         uint256 b = t + 0x80;
         uint256 e = t + 0x180;
-        Fp.set((t + 0x400), 0xe66379260e71eafa2e9ba5f18cce1c9, 0xbd339b9d638df54774b48193fcf0ff3531ef1c1f2d1f7fa7283e1cc453158ba4);
-        Fp.set((t + 0x440), 0xb2d74ea21395b13eadf341fb9385af0, 0x57bfaed74e5b5f3e08e0c21c0cc4211914c8e0fea3abfd3a59f4e62298adb274);
+        Fp.set(
+            (t + 0x400),
+            0xe66379260e71eafa2e9ba5f18cce1c9,
+            0xbd339b9d638df54774b48193fcf0ff3531ef1c1f2d1f7fa7283e1cc453158ba4
+        );
+        Fp.set(
+            (t + 0x440),
+            0xb2d74ea21395b13eadf341fb9385af0,
+            0x57bfaed74e5b5f3e08e0c21c0cc4211914c8e0fea3abfd3a59f4e62298adb274
+        );
         // a = x y / 2 (at t), b = y^2, c = z^2 (t + 0x100), e = b' 3 c with b' = 4 (1 + u), f = 3 e (t + 0x200),
         // g = (b + f) / 2 (t + 0x280)
         Fp2.mul(t, r, r + 0x80);

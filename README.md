@@ -3,8 +3,9 @@
 A proof of concept for a Polkadot → Kusama bridge built on **aggregated public key (APK) proofs**. 
 Instead of checking every BEEFY validator signature, a verifier checks one aggregate BLS
 signature and one succinct SNARK proving that the aggregate public key is the sum of the keys
-of the validators who signed. Verification cost grows only marginally with the validator set: from 5 to 1000 validators, the cost of a
-submission rises by about 1 %.  
+of the validators who signed. Verification cost grows only marginally with the validator set: on Passeo Asset Hub,
+`submit` costs 48,700–50,900 Hub gas for every set measured from 5 to 3,242 validators, and on Sepolia a full
+verification grows by 2 % from 5 to 1,000 validators.
 
 The relayer is not trusted by the recipient chain: a submission is accepted only if the signature and the proof
 verify, so one honest relayer instance is enough to keep the bridge live.
@@ -20,9 +21,10 @@ This work is funded by the `Kusama Network` through the Zero Knowledge and Advan
   signatures, generates the APK proof and submits it to a sink (the light client or the `BeefyClient` contract).
 - **A light client** (Rust): a JSON-RPC server that verifies each submission and keeps the latest
   verified BEEFY commitment.
-- **Solidity contracts**: `BeefyClient` and the APK verifier, deployed on Passeo Asset Hub (no BLS12-381
-  precompiles there, so the pairing and curve code run in Solidity) and on anvil. The relayer submits to them
-  the same way; see [contracts/README.md](contracts/README.md).
+- **Solidity contracts**: `BeefyClient` and the APK verifier, in two stacks: one for Passeo Asset Hub (no BLS12-381
+  precompiles there, so the pairing and curve code run in Solidity) and one for EVM chains with EIP-2537 (Sepolia,
+  anvil). The relayer sends one `submit` per commitment, which fits one Passeo Asset Hub transaction for up to 3,242
+  validators; see [contracts/README.md](contracts/README.md).
 - **A local network**: scripts that start Westend with BLS BEEFY keys: 5 validators by default and
   an optional archive full node.
 
@@ -278,8 +280,8 @@ deploys back to `contracts/deploy/<net>.json`. Keys come from `contracts/.env` a
 ```bash
 docker compose -f docker/compose.yml run --rm contracts deploy local         # or passethub
 # relayer/.env: APK_CONTRACT_ADDRESS (printed by deploy), APK_SINK_URL wss://eth-rpc-testnet.polkadot.io/ (Hub)
-docker compose -f docker/compose.yml --profile evm up --build      # Passeo Asset Hub: relayer-evm, no anvil
-docker compose -f docker/compose.yml --profile anvil up --build    # local: anvil + relayer-anvil (sink ws://anvil:8545)
+docker compose -f docker/compose.yml --profile evm up --build relayer-evm        # Passeo Asset Hub, no anvil
+docker compose -f docker/compose.yml --profile anvil up --build relayer-anvil    # local: anvil, sink ws://anvil:8545
 ```
 
 One transaction from a fixture, without the relayer: set the config's `txData` (e.g. in `contracts/deploy/local.json`)
@@ -291,12 +293,15 @@ docker compose -f docker/compose.yml run --rm contracts tx local submit --send
 ```
 
 `relayer-evm` and `relayer-anvil` share the network container's namespace like `relayer`; only the sink differs. Each
-keeps its store and `tx_data/` in `relayer/run/<BeefyClient>/`. anvil starts empty on every `up`; then
-`run --rm contracts reset local` and deploy again.
+keeps its store and `tx_data/` on the host, in `relayer/run/<BeefyClient>/`, which `down` does not remove. anvil starts
+empty on every `up`; then `run --rm contracts reset local` and deploy again.
 
-Use `down` before `up`: every `up` after a `down` starts a fresh chain and a fresh relayer state.
-After a plain stop (Ctrl-C), `up` restarts the network from genesis but reuses the relayer's old
-state, so the relayer skips the new chain's early blocks.
+Use `down` before `up`: every `up` after a `down` starts a fresh chain, and the light client's relayer starts with a
+fresh state. After a plain stop (Ctrl-C), `up` restarts the network from genesis but reuses the relayer's old
+state, so the relayer skips the new chain's early blocks. A `BeefyClient` keeps the latest block and set id on chain,
+and `relayer-evm` keeps its store in `relayer/run/`, so a `BeefyClient` follows one run of the network: after a
+`down`, deploy a new one (`"deploy": true` on `BeefyClient` in `contracts/deploy/<net>.json`) and put its address in
+`relayer/.env`.
 
 ## Build and run without Docker
 

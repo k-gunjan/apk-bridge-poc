@@ -25,7 +25,9 @@ library Bls381 {
         bytes memory apkG2,
         bytes memory asigG1
     ) internal view returns (bool) {
-        if (apkG1.length != Bls12381.G1_LEN) revert Bls12381.BadLength(Bls12381.G1_LEN, apkG1.length);
+        if (apkG1.length != Bls12381.G1_LEN) {
+            revert Bls12381.BadLength(Bls12381.G1_LEN, apkG1.length);
+        }
         if (apkG2.length != Bls12381.G2_LEN) revert Bls12381.BadLength(Bls12381.G2_LEN, apkG2.length);
         if (asigG1.length != Bls12381.G1_LEN) revert Bls12381.BadLength(Bls12381.G1_LEN, asigG1.length);
         if (Bls12381.isZero(apkG1) || Bls12381.isZero(apkG2)) revert Bls12381.IdentityPublicKey();

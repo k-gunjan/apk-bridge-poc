@@ -34,10 +34,27 @@ contract BitmaskBenchTest is Test {
         console.log(string.concat("GAS ", file, table ? " table" : " walk"), g, "build", b);
     }
 
-    function test_bench4walk() public { _run("test/fixtures/apk.json", false); }
-    function test_bench4table() public { _run("test/fixtures/apk.json", true); }
-    function test_bench500walk() public { _run("test/fixtures/apk-500.json", false); }
-    function test_bench500table() public { _run("test/fixtures/apk-500.json", true); }
-    function test_bench1080table() public { _run("test/fixtures/apk-1080.json", true); }
-    function test_bench1080walk() public { _run("test/fixtures/apk-1080.json", false); }
+    function test_bench4walk() public {
+        _run("test/fixtures/apk.json", false);
+    }
+
+    function test_bench4table() public {
+        _run("test/fixtures/apk.json", true);
+    }
+
+    function test_bench500walk() public {
+        _run("test/fixtures/apk-500.json", false);
+    }
+
+    function test_bench500table() public {
+        _run("test/fixtures/apk-500.json", true);
+    }
+
+    function test_bench1080table() public {
+        _run("test/fixtures/apk-1080.json", true);
+    }
+
+    function test_bench1080walk() public {
+        _run("test/fixtures/apk-1080.json", false);
+    }
 }

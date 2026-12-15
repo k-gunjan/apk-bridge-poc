@@ -115,7 +115,9 @@ contract DomainTest is Test {
         for (uint256 j = 0; j < 3; j++) {
             bytes memory mask = new bytes(125);
             for (uint256 i = 0; i < k; i++) {
-                if (uint256(keccak256(abi.encode(i, j))) % 100 < density[j]) mask[i >> 3] |= bytes1(uint8(1 << (i & 7)));
+                if (uint256(keccak256(abi.encode(i, j))) % 100 < density[j]) {
+                    mask[i >> 3] |= bytes1(uint8(1 << (i & 7)));
+                }
             }
             (Lagrange memory l, Fr memory b) = DomainLib.evaluate(d, zeta, mask, k, empty);
             (, Fr memory bt) = DomainLib.evaluate(d, zeta, mask, k, tables);
@@ -141,7 +143,8 @@ contract DomainTest is Test {
             hi := shr(128, mload(add(e, 0x20)))
             lo := mload(add(e, 0x30))
         }
-        Fr memory r = Fr(0x02cb5d3a884e56c4fab7cd07ee4e16bc, 0x15efebb5d396d7cf82383087033108464532383fa8eaff4e967d3988a62b6c9d);
+        Fr memory r =
+            Fr(0x02cb5d3a884e56c4fab7cd07ee4e16bc, 0x15efebb5d396d7cf82383087033108464532383fa8eaff4e967d3988a62b6c9d);
         _eq(Fr(hi, lo), Fr381.mul(Fr381.pow(d.omega, 511), r));
         assertTrue(tables.build(n));
         assertEq(tables.chunksOf(n).length, 2);

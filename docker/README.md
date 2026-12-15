@@ -8,6 +8,8 @@
   setup file to a shared volume, the light client and the relayer. Profile `evm`: `relayer-evm`, the
   relayer against the BeefyClient and sink `relayer/.env` names (Passeo Asset Hub); no anvil. Profile `anvil`: `anvil`
   and `relayer-anvil`, the same relayer with its sink set to anvil. Profile `tools`: `contracts` (with anvil).
+  `up` with no service names also starts the light client and its relayer; name `relayer-evm` or `relayer-anvil`
+  to start only that relayer and what it depends on.
 - [`network-entrypoint.sh`](network-entrypoint.sh): starts the network, marks the container healthy once BEEFY
   finalizes, follows the full node's log, and stops the nodes on SIGTERM/SIGINT.
 

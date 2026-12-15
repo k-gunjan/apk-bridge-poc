@@ -131,7 +131,11 @@ library G1 {
         uint256 tb = Fp.alloc(12);
         Fp.copy(tb, q);
         Fp.copy(tb + 0x40, q + 0x40);
-        Fp.set(tb + 0x80, 0x65cd0d51a8d5fc63edcd4e8f7180afb, 0x1988db15921b1f2b0a063c81f378a83eea65611498a9259ae71b4e7133aa4d17);
+        Fp.set(
+            tb + 0x80,
+            0x65cd0d51a8d5fc63edcd4e8f7180afb,
+            0x1988db15921b1f2b0a063c81f378a83eea65611498a9259ae71b4e7133aa4d17
+        );
         Fp.mul(tb + 0x80, tb + 0x80, q);
         Fp.neg(tb + 0xc0, q + 0x40);
         uint256 j = Fp.alloc(6);
@@ -182,7 +186,11 @@ library G1 {
         uint256 t = Fp.alloc(4);
         Fp.sqr(t, q);
         Fp.mul(t, t, q);
-        Fp.set(t + 0x40, 0xb2d74ea21395b13eadf341fb9385af0, 0x57bfaed74e5b5f3e08e0c21c0cc4211914c8e0fea3abfd3a59f4e62298adb274);
+        Fp.set(
+            t + 0x40,
+            0xb2d74ea21395b13eadf341fb9385af0,
+            0x57bfaed74e5b5f3e08e0c21c0cc4211914c8e0fea3abfd3a59f4e62298adb274
+        );
         Fp.add(t, t, t + 0x40);
         Fp.sqr(t + 0x40, q + 0x40);
         return Fp.eq(t, t + 0x40);
@@ -360,7 +368,11 @@ library G2 {
         Fp2.sqr(t, q);
         Fp2.mul(t, t, q);
         // + 4 (1 + u)
-        Fp.set(t + 0x80, 0xb2d74ea21395b13eadf341fb9385af0, 0x57bfaed74e5b5f3e08e0c21c0cc4211914c8e0fea3abfd3a59f4e62298adb274);
+        Fp.set(
+            t + 0x80,
+            0xb2d74ea21395b13eadf341fb9385af0,
+            0x57bfaed74e5b5f3e08e0c21c0cc4211914c8e0fea3abfd3a59f4e62298adb274
+        );
         Fp.add(t, t, t + 0x80);
         Fp.add(t + 0x40, t + 0x40, t + 0x80);
         Fp2.sqr(t + 0x80, q + 0x80);
@@ -380,10 +392,18 @@ library G2 {
         Fp2.conj(s + 0x80, q + 0x80);
         uint256 k = Fp.alloc(4);
         Fp.setZero(k);
-        Fp.set(k + 0x40, 0x13a441151ef286d40c3ed2cd4c33a1dc, 0x4aee706f6169f3945d2a961f03384de534469eea18aada64d2e3b18ecc555d94);
+        Fp.set(
+            k + 0x40,
+            0x13a441151ef286d40c3ed2cd4c33a1dc,
+            0x4aee706f6169f3945d2a961f03384de534469eea18aada64d2e3b18ecc555d94
+        );
         Fp2.mul(s, s, k);
         Fp.set(k, 0xd40699335fb9c46d332f893a6fc26d4, 0xe7cc8f5f5f735e38a43089efed00e2747c9454cdb302c8e16d113c91fd496595);
-        Fp.set(k + 0x40, 0xcc0a85703844a5377e8af229c4f8602, 0x7caabc259411b486c30048b109b013afa217ab30fe51371e4cedc36e02b64516);
+        Fp.set(
+            k + 0x40,
+            0xcc0a85703844a5377e8af229c4f8602,
+            0x7caabc259411b486c30048b109b013afa217ab30fe51371e4cedc36e02b64516
+        );
         Fp2.mul(s + 0x80, s + 0x80, k);
         Fp2.neg(s + 0x80, s + 0x80);
         return eqJA(xq, s);

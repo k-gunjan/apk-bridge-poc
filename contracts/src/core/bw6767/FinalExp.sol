@@ -10,6 +10,7 @@ library FinalExp {
     uint256 internal constant X = 0xd201000000010000;
     /// @dev (|x| + 1) / 3.
     uint256 internal constant X_PLUS_1_DIV_3 = 0x460055555555aaab;
+
     /// @dev f^((q^6 - 1) / r), up to the fixed power of ark-ec `bw6`. Reverts on zero.
     function finalExponentiation(Fq6 memory f) public view returns (Fq6 memory) {
         Kernel767.enter();

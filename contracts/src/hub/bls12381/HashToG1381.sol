@@ -13,8 +13,7 @@ library HashToG1381 {
 
     /// The 11-isogeny's polynomial coefficients in Montgomery form, 64 bytes each from the constant term up: the x
     /// numerator (12), x denominator (11), y numerator (16) and y denominator (16), from RFC 9380 appendix E.2.
-    bytes internal constant ISO =
-        hex"00000000000000000000000000000000134e21c47396e38ccb3a98f996d085cad6daaaa113a222fee17958c6ba30af48f672d776e1fe51a04d79b854f709e591"
+    bytes internal constant ISO = hex"00000000000000000000000000000000134e21c47396e38ccb3a98f996d085cad6daaaa113a222fee17958c6ba30af48f672d776e1fe51a04d79b854f709e591"
         hex"000000000000000000000000000000000166bc8bb82d3f86efee5efb252fa4e76594ff50426969fb486a65718d951abbd0f0f7be12d9cc65f47060ea7dfd1c57"
         hex"00000000000000000000000000000000025fdc0bd2605163a9d11e724ff842dc971128eb32b0d76f0cff25c726ac6b349db6def3c3a486707c3f21be84f74c95"
         hex"00000000000000000000000000000000028bba274ba23a727c781805c7f3f6e061f8307f91f8d8f5275cda78217a388cffa4c3791bd0a6066a2ec6cc2fc076e2"
@@ -102,8 +101,16 @@ library HashToG1381 {
         uint256 tv3 = t + 0x140;
         uint256 tv4 = t + 0x180;
         Fp.set(t, 0x1a777dc17673f30d83a3f3dd9e036df, 0xe2205de4c6e1351ae0aba2f0f45c60804ee361bae2c2c0555be7da03c84a7f9a);
-        Fp.set((t + 0x40), 0xf0e448d707372028ef64064673ba9e7, 0x40c4800a6ea4c201142491dc4a14a517250b5f624926386e10ec1b1de5e1836e);
-        Fp.set((t + 0x80), 0x4bbef99a1ddd3dc7aca27a0fa0f4d3d, 0x8cd7d54b23f6332b3139432c2c6a64e0da7c6abd90c4f860bd6278df23de0014);
+        Fp.set(
+            (t + 0x40),
+            0xf0e448d707372028ef64064673ba9e7,
+            0x40c4800a6ea4c201142491dc4a14a517250b5f624926386e10ec1b1de5e1836e
+        );
+        Fp.set(
+            (t + 0x80),
+            0x4bbef99a1ddd3dc7aca27a0fa0f4d3d,
+            0x8cd7d54b23f6332b3139432c2c6a64e0da7c6abd90c4f860bd6278df23de0014
+        );
         Fp.setOne((t + 0x2c0));
         // tv1 = Z u^2, tv2 = tv1^2 + tv1, tv3 = B (tv2 + 1), tv4 = A (tv2 != 0 ? -tv2 : Z)
         Fp.sqr(tv1, u);
@@ -129,7 +136,12 @@ library HashToG1381 {
         Fp.sqr((t + 0x280), (t + 0x200));
         Fp.mul((t + 0x1c0), tv2, (t + 0x200));
         Fp.mul((t + 0x280), (t + 0x280), (t + 0x1c0));
-        Fp.pow((t + 0x240), (t + 0x280), 0x680447a8e5ff9a692c6e9ed90d2eb35, 0xd91dd2e13ce144afd9cc34a83dac3d8907aaffffac54ffffee7fbfffffffeaaa);
+        Fp.pow(
+            (t + 0x240),
+            (t + 0x280),
+            0x680447a8e5ff9a692c6e9ed90d2eb35,
+            0xd91dd2e13ce144afd9cc34a83dac3d8907aaffffac54ffffee7fbfffffffeaaa
+        );
         Fp.mul((t + 0x240), (t + 0x240), (t + 0x1c0));
         Fp.sqr((t + 0x280), (t + 0x240));
         Fp.mul((t + 0x280), (t + 0x280), (t + 0x200));
@@ -140,7 +152,11 @@ library HashToG1381 {
             Fp.copy((t + 0x300), (t + 0x240));
         } else {
             // x = tv1 tv3 / tv4, y = tv1 u y1 sqrt(-Z)
-            Fp.set((t + 0x280), 0x199cf744ffc3c67c834e7d5417e279cb, 0x7bb321c30f0487f08169e95af968b6dc2498121670d38a1d0c6a47784646e8fb);
+            Fp.set(
+                (t + 0x280),
+                0x199cf744ffc3c67c834e7d5417e279cb,
+                0x7bb321c30f0487f08169e95af968b6dc2498121670d38a1d0c6a47784646e8fb
+            );
             Fp.mul((t + 0x240), (t + 0x240), (t + 0x280));
             Fp.mul(z, tv1, tv3);
             Fp.mul((t + 0x300), tv1, u);

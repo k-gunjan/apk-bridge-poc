@@ -216,7 +216,9 @@ contract Tx is Base {
         string memory j = vm.readFile(file);
         IVerifier v = IVerifier(_client().apkVerifier());
         _broadcast();
-        require(v.checkAggSig(_b(j, "beefyCommitment"), _b(j, "apkG1"), _b(j, "apkG2"), _b(j, "asigG1")), "signature: false");
+        require(
+            v.checkAggSig(_b(j, "beefyCommitment"), _b(j, "apkG1"), _b(j, "apkG2"), _b(j, "asigG1")), "signature: false"
+        );
     }
 
     /// Checks the proof against the keyset `keyset --send` installed; like submit, it fails if that was not run.
@@ -247,7 +249,12 @@ contract Tx is Base {
         _broadcast();
         _client()
             .submit(
-                _b(j, "beefyCommitment"), _b(j, "apkG1"), _b(j, "apkG2"), _b(j, "asigG1"), _b(j, "bitmask"), _b(j, "proof")
+                _b(j, "beefyCommitment"),
+                _b(j, "apkG1"),
+                _b(j, "apkG2"),
+                _b(j, "asigG1"),
+                _b(j, "bitmask"),
+                _b(j, "proof")
             );
     }
 
